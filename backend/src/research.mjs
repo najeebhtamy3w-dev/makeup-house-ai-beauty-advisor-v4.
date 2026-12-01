@@ -1,0 +1,23 @@
+export async function searchScientificLiterature(query,fetcher=fetch){
+ if(typeof query!=='string'||!query.trim()||query.length>180||/[\u0000-\u001f]/.test(query))throw new Error('Invalid query');
+ const url=new URL('https://www.ebi.ac.uk/europepmc/webservices/rest/search');
+ url.searchParams.set('query',query.trim());url.searchParams.set('format','json');url.searchParams.set('pageSize','10');url.searchParams.set('resultType','core');
+ const response=await fetcher(url.href,{headers:{Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(12000)});
+ if(!response.ok)throw new Error('Research source unavailable');
+ const data=await response.json();
+ return (data.resultList?.result??[]).slice(0,10).filter(x=>x&&typeof x.title==='string'&&typeof x.id==='string'&&/^[A-Za-z0-9._-]{1,80}$/.test(x.id)&&['MED','PMC'].includes(x.source)).map(x=>({
+ id:x.source+':'+x.id,title:x.title.slice(0,500),abstract:typeof x.abstractText==='string'?x.abstractText.slice(0,4000):null,
+ sourceUrl:'https://europepmc.org/article/'+x.source+'/'+x.id,year:x.pubYear??null,
+ publicationType:x.pubType??null,reviewStatus:'unreviewed',retractionStatus:'not_checked'
+ }));
+}
+export async function handleResearch(request,env,staff,url,fetcher=fetch){
+ if(url.pathname!=='/v1/research/literature')return null;
+ const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
+ if(staff.role!=='manager')return json({error:'Forbidden'},403);
+ if(request.method!=='GET')return json({error:'Method not allowed'},405);
+ const q=url.searchParams.get('q');
+ if(!q||!q.trim()||q.length>180||/[\u0000-\u001f]/.test(q))return json({error:'Invalid query'},400);
+ if(env.RESEARCH_ENABLED!=='true')return json({error:'Research unavailable'},503);
+ try{return json({results:await searchScientificLiterature(q,fetcher)});}catch{return json({error:'Research source unavailable'},502);}
+}
