@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {cloudReadiness} from '../src/cloud-readiness.mjs';
+test('configuration never claims live verification or exposes secret',()=>{const r=cloudReadiness({AI_PROVIDER:'openrouter',OPENROUTER_API_KEY:'secret-value',OPENROUTER_MODEL:'model',AI_REQUEST_RESERVE_MICRO:'100',AI_ENABLED:'true'});assert.equal(r.configured,true);assert.equal(r.liveVerified,false);assert.ok(!JSON.stringify(r).includes('secret-value'));});
