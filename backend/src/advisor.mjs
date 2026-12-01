@@ -1,3 +1,4 @@
+import {retrieveEvidence} from './knowledge.mjs';
 import {scientificInstructions} from './scientific.mjs';
 import {generateAI} from './ai-provider.mjs';
 import {DOMAIN_POLICY,verifiedProducts} from './policy.mjs';
@@ -24,7 +25,8 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  const rows=await env.DB.prepare('SELECT role,body FROM messages WHERE consultation_id=? ORDER BY created_at DESC,rowid DESC LIMIT 12').bind(consultationId).all();
  history=rows.results.reverse().map(x=>({role:x.role,body:x.body.slice(0,2000)}));
  }
- const context=JSON.stringify({question:input.question,history,products:verifiedProducts(products)});
+ const evidence=await retrieveEvidence(env.DB,products);
+ const context=JSON.stringify({question:input.question,history,products:verifiedProducts(products).map(({evidence_json,...p})=>p),evidence});
  if(context.length>24000)return json({error:'Context too large'},413);
  const month=new Date().toISOString().slice(0,7),id=crypto.randomUUID();
  // D1 batch is transactional; insert only if the budget update can be made.
@@ -48,6 +50,6 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  writes.push(env.DB.prepare("INSERT INTO messages(id,consultation_id,role,body) VALUES(?,?,'user',?)").bind(crypto.randomUUID(),consultationId,input.question));
  writes.push(env.DB.prepare("INSERT INTO messages(id,consultation_id,role,body) VALUES(?,?,'assistant',?)").bind(crypto.randomUUID(),consultationId,output.text));
  await env.DB.batch(writes);
- return json({answer:output.text,requestId:id,consultationId,productIds:products.map(p=>p.id)});
+ return json({answer:output.text,requestId:id,consultationId,evidence,productIds:products.map(p=>p.id)});
  }catch{await env.DB.prepare("UPDATE ai_requests SET status='uncertain' WHERE id=? AND status='reserved'").bind(id).run();return json({error:'AI request unavailable'},503);}
 }
