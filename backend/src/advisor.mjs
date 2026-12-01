@@ -1,3 +1,4 @@
+import {rankIngredientContext} from './ingredient-ranking.mjs';
 import {rankScientificEvidence} from './evidence-ranking.mjs';
 import {hybridRecall} from './hybrid-recall.mjs';
 import {embedTexts} from './embedding-provider.mjs';
@@ -56,7 +57,7 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  for(const id of new Set(selectedIds)){const row=await env.DB.prepare("SELECT id,name,brand,variant,revision,ingredients_json,evidence_json,review_status FROM products WHERE id=? AND review_status='verified'").bind(id).first();if(!row)return json({error:'Unverified product'},400);products.push(row);}
  let evidence=await retrieveEvidence(env.DB,products);
  const conflicts=detectEvidenceConflicts(evidence);
- const ingredients=await ingredientContext(env.DB,products);
+ let ingredients=await ingredientContext(env.DB,products);
  const analyses=await retrieveAnalyses(env.DB,products,evidence);
  const review=scientificReviewContext({products,evidence,conflicts,ingredients});
  const buildContext=()=>JSON.stringify({question:redactContact(input.question),history:history.map(x=>({...x,body:redactContact(x.body)})),products:verifiedProducts(products).map(({evidence_json,...p})=>p),evidence,analyses,conflicts,ingredients,review,...(recalled.length?{recalledEarlierUserTurns:recalled}:{}),cosmeticProfile:customer.profile});
@@ -83,7 +84,7 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  }
  let embeddingCost=0;
  const authorize=async()=>{if(customerId===null)return true;const latest=await customerContext(env.DB,staff,customerId);return !latest.error&&JSON.stringify(latest.profile)===JSON.stringify(customer.profile);};
- if(env.AI_EMBEDDINGS_ENABLED==='true'&&(olderTurns.length||(env.AI_KNOWLEDGE_HYBRID_ENABLED==='true'&&evidence.length))){
+ if(env.AI_EMBEDDINGS_ENABLED==='true'&&(olderTurns.length||(env.AI_KNOWLEDGE_HYBRID_ENABLED==='true'&&(evidence.length||ingredients.records.length)))){
  const embeddingCap=Number(env.AI_EMBEDDING_RESERVE_MICRO);
  if(!Number.isSafeInteger(embeddingCap)||embeddingCap<=0||embeddingCap>=cap)throw Error('Invalid embedding allocation');
  const embed=async texts=>{
@@ -96,6 +97,9 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  if(olderTurns.length)recalled=await hybridRecall(input.question,olderTurns,{embed});
  if(env.AI_KNOWLEDGE_HYBRID_ENABLED==='true'&&evidence.length&&embeddingCost<embeddingCap){
  evidence=await rankScientificEvidence(env.DB,redactContact(input.question),evidence,{model:env.OPENROUTER_EMBEDDING_MODEL,embed});
+ }
+ if(env.AI_KNOWLEDGE_HYBRID_ENABLED==='true'&&ingredients.records.length&&embeddingCost<embeddingCap){
+ ingredients=await rankIngredientContext(env.DB,redactContact(input.question),ingredients,{model:env.OPENROUTER_EMBEDDING_MODEL,embed});
  }
  context=buildContext();if(context.length>24000)throw Error('Context too large');
  }
