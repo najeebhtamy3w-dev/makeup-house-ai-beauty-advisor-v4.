@@ -1,3 +1,4 @@
+import {rankScientificEvidence} from './evidence-ranking.mjs';
 import {hybridRecall} from './hybrid-recall.mjs';
 import {embedTexts} from './embedding-provider.mjs';
 import {recallRelevantTurns} from './conversation-recall.mjs';
@@ -53,7 +54,7 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  if(customer.error)return json({error:'Customer context unavailable'},customer.error);
  const products=[];
  for(const id of new Set(selectedIds)){const row=await env.DB.prepare("SELECT id,name,brand,variant,revision,ingredients_json,evidence_json,review_status FROM products WHERE id=? AND review_status='verified'").bind(id).first();if(!row)return json({error:'Unverified product'},400);products.push(row);}
- const evidence=await retrieveEvidence(env.DB,products);
+ let evidence=await retrieveEvidence(env.DB,products);
  const conflicts=detectEvidenceConflicts(evidence);
  const ingredients=await ingredientContext(env.DB,products);
  const analyses=await retrieveAnalyses(env.DB,products,evidence);
@@ -82,15 +83,20 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  }
  let embeddingCost=0;
  const authorize=async()=>{if(customerId===null)return true;const latest=await customerContext(env.DB,staff,customerId);return !latest.error&&JSON.stringify(latest.profile)===JSON.stringify(customer.profile);};
- if(env.AI_EMBEDDINGS_ENABLED==='true'&&olderTurns.length){
+ if(env.AI_EMBEDDINGS_ENABLED==='true'&&(olderTurns.length||(env.AI_KNOWLEDGE_HYBRID_ENABLED==='true'&&evidence.length))){
  const embeddingCap=Number(env.AI_EMBEDDING_RESERVE_MICRO);
  if(!Number.isSafeInteger(embeddingCap)||embeddingCap<=0||embeddingCap>=cap)throw Error('Invalid embedding allocation');
- recalled=await hybridRecall(input.question,olderTurns,{embed:async texts=>{
+ const embed=async texts=>{
+ if(embeddingCost>=embeddingCap)throw Error('Embedding allocation exhausted');
  const embedded=await embedTexts(env,texts,{authorize,reserve:async()=>true,fetcher});
  const cost=embedded.usage?.cost;
- if(typeof cost!=='number'||!Number.isFinite(cost)||cost<0||Math.ceil(cost*1000000)>embeddingCap)throw Error('Embedding cost unverified');
- embeddingCost=Math.ceil(cost*1000000);return embedded;
- }});
+ if(typeof cost!=='number'||!Number.isFinite(cost)||cost<0||Math.ceil(cost*1000000)>embeddingCap-embeddingCost)throw Error('Embedding cost unverified');
+ embeddingCost+=Math.ceil(cost*1000000);return embedded;
+ };
+ if(olderTurns.length)recalled=await hybridRecall(input.question,olderTurns,{embed});
+ if(env.AI_KNOWLEDGE_HYBRID_ENABLED==='true'&&evidence.length&&embeddingCost<embeddingCap){
+ evidence=await rankScientificEvidence(env.DB,redactContact(input.question),evidence,{model:env.OPENROUTER_EMBEDDING_MODEL,embed});
+ }
  context=buildContext();if(context.length>24000)throw Error('Context too large');
  }
  if(!await authorize())throw Error('Consent changed');
