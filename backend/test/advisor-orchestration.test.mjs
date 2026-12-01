@@ -17,3 +17,5 @@ test('ingredient review distinguishes partial, matched and unknown coverage',()=
 });
 
 test('partial ingredient disclosure cannot be omitted by model',()=>{const review=scientificReviewContext({ingredients:{coverageDetails:{requested:3,matched:1,incompleteLists:0}}});const result=applyScientificReview({claims:[],limitations:[]},review);assert.match(result.limitations[0],/جزئية/);});
+
+test('truncated interaction retrieval forces disclosure even with empty model limitations',()=>{const review=scientificReviewContext({ingredients:{compatibility:{truncated:true}}});assert.equal(review.tasks.find(t=>t.specialty==='interaction_coverage').status,'partial');assert.match(applyScientificReview({claims:[],limitations:[]},review).limitations[0],/محدودة/);});
