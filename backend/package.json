@@ -1,0 +1,8 @@
+{
+  "name": "mh-beauty-v4-backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}
