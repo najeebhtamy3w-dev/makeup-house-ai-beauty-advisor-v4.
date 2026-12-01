@@ -6,3 +6,5 @@ test('opposing matched evidence flagged',()=>assert.equal(detectEvidenceConflict
 test('different concentration not treated as direct conflict',()=>assert.deepEqual(detectEvidenceConflicts([e('a','supports'),e('b','opposes',{concentration:'2%'})]),[]));
 test('unknown population excluded',()=>assert.deepEqual(detectEvidenceConflicts([e('a','supports',{population:'unknown'}),e('b','opposes',{population:'unknown'})]),[]));
 test('inconclusive alone not opposition',()=>assert.deepEqual(detectEvidenceConflicts([e('a','supports'),e('b','inconclusive')]),[]));
+
+test('duplicate references and missing identifiers cannot inflate conflict groups',()=>{const result=detectEvidenceConflicts([e('a','supports'),e('a','supports'),e('','opposes'),e('b','opposes')]);assert.deepEqual(result[0].supports,['a']);assert.deepEqual(result[0].opposes,['b']);});
