@@ -1,0 +1,2 @@
+CREATE TABLE ai_budget(month TEXT PRIMARY KEY, limit_micro INTEGER NOT NULL CHECK(limit_micro>=0), spent INTEGER NOT NULL DEFAULT 0 CHECK(spent>=0), reserved INTEGER NOT NULL DEFAULT 0 CHECK(reserved>=0), CHECK(spent+reserved<=limit_micro));
+CREATE TABLE ai_requests(id TEXT PRIMARY KEY, staff_id TEXT NOT NULL REFERENCES staff(id), month TEXT NOT NULL REFERENCES ai_budget(month), reserved_micro INTEGER NOT NULL CHECK(reserved_micro>0), actual_micro INTEGER, status TEXT NOT NULL CHECK(status IN ('reserved','settled','uncertain')), created_at TEXT DEFAULT CURRENT_TIMESTAMP);
