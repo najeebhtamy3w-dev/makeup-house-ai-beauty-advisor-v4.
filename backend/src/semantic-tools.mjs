@@ -1,4 +1,4 @@
-import {compareVerifiedProducts} from './product-comparison.mjs';
+import {compareScientificProducts} from './product-comparison.mjs';
 import {discoverGeneralKnowledge} from './general-knowledge.mjs';
 import {redactContact} from './privacy.mjs';
 import {retrieveIngredientKnowledge} from './ingredient-knowledge.mjs';
@@ -9,7 +9,7 @@ semanticTools.push({type:'function',function:{name:'lookup_verified_ingredient',
 semanticTools.push({type:'function',function:{name:'check_ingredient_interactions',description:'Formulation specialist: check reviewed interaction precautions for two to five exact INCI names. No rule does not imply safety.',parameters:{type:'object',properties:{names:{type:'array',items:{type:'string'},minItems:2,maxItems:5}},required:['names'],additionalProperties:false}}});
 semanticTools.push({type:'function',function:{name:'review_selected_product_evidence',description:'Evidence specialist: retrieve reviewed evidence for an explicitly selected product only. Respect evidence scope and methodology.',parameters:{type:'object',properties:{productId:{type:'string'}},required:['productId'],additionalProperties:false}}});
 semanticTools.push({type:'function',function:{name:'search_general_knowledge',description:'Global knowledge specialist: discover reviewed background ingredient facts. Never treat candidates as product identities or safety evidence.',parameters:{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false}}});
-semanticTools.push({type:'function',function:{name:'compare_selected_products',description:'Compare identity attributes of explicitly selected verified products; never infer comparative efficacy.',parameters:{type:'object',properties:{productIds:{type:'array',items:{type:'string'},minItems:2,maxItems:5}},required:['productIds'],additionalProperties:false}}});
+semanticTools.push({type:'function',function:{name:'compare_selected_products',description:'Compare recorded ingredients and authorized evidence metadata for selected verified products. Identify gaps in efficacy and individual suitability; never infer a winner.',parameters:{type:'object',properties:{productIds:{type:'array',items:{type:'string'},minItems:2,maxItems:5}},required:['productIds'],additionalProperties:false}}});
 export async function executeSemanticTool(db,call,scope={}){
  if(!semanticTools.some(t=>t.function.name===call?.function?.name))throw new Error('Unknown tool');
  const raw=call.function.arguments;
@@ -17,7 +17,7 @@ export async function executeSemanticTool(db,call,scope={}){
  const args=JSON.parse(raw);
  if(call.function.name==='compare_selected_products'){
  if(!args||Object.keys(args).length!==1||!Array.isArray(scope.products))throw Error('Invalid comparison scope');
- return compareVerifiedProducts(scope.products,args.productIds);
+ return compareScientificProducts(db,scope.products,args.productIds,scope.evidenceIds??[]);
  }
  if(call.function.name==='review_selected_product_evidence'){
  if(!args||Object.keys(args).length!==1||typeof args.productId!=='string'||!Array.isArray(scope.products))throw new Error('Invalid evidence scope');
