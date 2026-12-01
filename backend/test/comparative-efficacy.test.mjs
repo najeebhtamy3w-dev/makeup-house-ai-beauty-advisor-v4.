@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {comparativeEvidenceContext} from '../src/comparative-efficacy.mjs';
+const products=[{id:'a'},{id:'b'}];
+const c={claimKey:'hydration',population:'dry skin',concentration:'5%',outcome:'hydration',duration:'4 weeks',direction:'supports'};
+const e=(id,productId,comparison=c)=>({id,productId,type:'peer_reviewed',methodologyStatus:'low_concern',comparison});
+test('comparable studies are indirect evidence only',()=>{const r=comparativeEvidenceContext(products,[e('1','a'),e('2','b')]);assert.equal(r.status,'indirect_evidence_context');assert.equal(r.groups[0].records.length,2);});
+test('different populations cannot be grouped',()=>{assert.equal(comparativeEvidenceContext(products,[e('1','a'),e('2','b',{...c,population:'oily skin'})]).status,'insufficient_comparable_evidence');});
+test('manufacturer claims excluded',()=>{assert.equal(comparativeEvidenceContext(products,[e('1','a'),{...e('2','b'),type:'manufacturer'}]).groups.length,0);});
+test('opposing findings preserved',()=>{assert.equal(comparativeEvidenceContext(products,[e('1','a'),e('2','b',{...c,direction:'opposes'})]).groups[0].records[1].direction,'opposes');});
