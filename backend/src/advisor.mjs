@@ -6,7 +6,7 @@ import {validateScientificOutput} from './scientific-output.mjs';
 import {redactContact} from './privacy.mjs';
 import {retrieveAnalyses} from './analysis-cache.mjs';
 import {retrieveEvidence} from './knowledge.mjs';
-import {scientificInstructions} from './scientific.mjs';
+import {scientificInstructions,activeConversation,isTopicReset} from './scientific.mjs';
 import {generateAI} from './ai-provider.mjs';
 import {DOMAIN_POLICY,verifiedProducts} from './policy.mjs';
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
@@ -37,6 +37,9 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  const rows=await env.DB.prepare('SELECT role,body FROM messages WHERE consultation_id=? ORDER BY created_at DESC,rowid DESC LIMIT 12').bind(consultationId).all();
  history=rows.results.reverse().map(x=>({role:x.role,body:x.body.slice(0,2000)}));
  }
+ const reset=isTopicReset(input.question);
+ history=activeConversation(input.question,history).history;
+ if(reset&&input.productIds===undefined)selectedIds=[];
  const customer=await customerContext(env.DB,staff,customerId);
  if(customer.error)return json({error:'Customer context unavailable'},customer.error);
  const products=[];
@@ -82,7 +85,7 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  const writes=[];
  if(input.consultationId===undefined&&customerId!==null)writes.push(env.DB.prepare('INSERT INTO consultations(id,staff_id,product_ids_json,customer_id) VALUES(?,?,?,?)').bind(consultationId,staff.id,JSON.stringify([...new Set(selectedIds)]),customerId));
  else if(input.consultationId===undefined)writes.push(env.DB.prepare('INSERT INTO consultations(id,staff_id,product_ids_json) VALUES(?,?,?)').bind(consultationId,staff.id,JSON.stringify([...new Set(selectedIds)])));
- if(input.consultationId!==undefined&&input.productIds!==undefined)writes.push(env.DB.prepare('UPDATE consultations SET product_ids_json=? WHERE id=? AND staff_id=?').bind(JSON.stringify([...new Set(selectedIds)]),consultationId,staff.id));
+ if(input.consultationId!==undefined&&(input.productIds!==undefined||reset))writes.push(env.DB.prepare('UPDATE consultations SET product_ids_json=? WHERE id=? AND staff_id=?').bind(JSON.stringify([...new Set(selectedIds)]),consultationId,staff.id));
  writes.push(env.DB.prepare("INSERT INTO messages(id,consultation_id,role,body) VALUES(?,?,'user',?)").bind(crypto.randomUUID(),consultationId,input.question));
  writes.push(env.DB.prepare("INSERT INTO messages(id,consultation_id,role,body) VALUES(?,?,'assistant',?)").bind(crypto.randomUUID(),consultationId,JSON.stringify(validated)));
  await env.DB.batch(writes);
