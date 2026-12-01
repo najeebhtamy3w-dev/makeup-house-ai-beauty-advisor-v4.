@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {validateScientificOutput as v} from '../src/scientific-output.mjs';
-const products=[{id:'p1'},{id:'p2'}],evidence=[{id:'e1',productId:'p1'}];
+const products=[{id:'p1'},{id:'p2'}],evidence=[{id:'e1',productId:'p1',claim:'ادعاء'}];
 const make=(productId='p1',id='e1')=>JSON.stringify({kind:'advice',answer:'نصيحة',claims:[{text:'ادعاء',productId,evidenceIds:[id]}],limitations:[]});
 test('accepts structurally valid linked evidence',()=>assert.ok(v(make(),products,evidence)));
 test('rejects fabricated evidence',()=>assert.equal(v(make('p1','fake'),products,evidence),null));
 test('rejects cross-product citation',()=>assert.equal(v(make('p2'),products,evidence),null));
 test('rejects unverified product',()=>assert.equal(v(make('fake'),products,evidence),null));
 test('rejects plain text',()=>assert.equal(v('answer',products,evidence),null));
+
+test('rejects unsupported assertion even with real reference',()=>assert.equal(v(make().replace('ادعاء','يعالج جميع الأمراض'),products,evidence),null));
