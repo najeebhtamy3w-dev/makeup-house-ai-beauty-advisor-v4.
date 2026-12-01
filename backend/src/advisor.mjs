@@ -1,4 +1,4 @@
-import {assessIndividualSuitability} from './individual-suitability.mjs';
+import {assessIndividualSuitability,enforceIndividualSuitability} from './individual-suitability.mjs';
 import {discoverGeneralKnowledge} from './general-knowledge.mjs';
 import {rankIngredientContext} from './ingredient-ranking.mjs';
 import {rankScientificEvidence} from './evidence-ranking.mjs';
@@ -124,7 +124,7 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  if(settlement.some(x=>x.meta.changes!==1))return json({error:'Settlement verification required'},503);
  const parsed=validateScientificOutput(output.text,products,evidence);
  if(!parsed)return json({error:'Scientific output rejected',requestId:id},502);
- const validated=applyScientificReview(parsed,review);
+ const validated=enforceIndividualSuitability(applyScientificReview(parsed,review),suitability);
  const writes=[];
  if(input.consultationId===undefined&&customerId!==null)writes.push(env.DB.prepare('INSERT INTO consultations(id,staff_id,product_ids_json,customer_id) VALUES(?,?,?,?)').bind(consultationId,staff.id,JSON.stringify([...new Set(selectedIds)]),customerId));
  else if(input.consultationId===undefined)writes.push(env.DB.prepare('INSERT INTO consultations(id,staff_id,product_ids_json) VALUES(?,?,?)').bind(consultationId,staff.id,JSON.stringify([...new Set(selectedIds)])));
