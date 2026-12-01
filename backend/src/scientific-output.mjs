@@ -7,6 +7,8 @@ export function validateScientificOutput(raw,products=[],evidence=[]){
  const pids=new Set(products.map(p=>p.id)), refs=new Map(evidence.map(e=>[e.id,e]));
  for(const c of a.claims){
  if(!c||Object.keys(c).some(k=>!['text','productId','evidenceIds'].includes(k))||!bounded(c.text,500)||!pids.has(c.productId)||!Array.isArray(c.evidenceIds)||!c.evidenceIds.length||c.evidenceIds.length>8||!c.evidenceIds.every(id=>refs.get(id)?.productId===c.productId))return null;
+ // Product-specific statements must reproduce a reviewed claim verbatim.
+ if(c.evidenceIds.length!==1||refs.get(c.evidenceIds[0])?.claim!==c.text)return null;
  }
  if(a.kind!=='advice'&&a.claims.length)return null;
  return a;
