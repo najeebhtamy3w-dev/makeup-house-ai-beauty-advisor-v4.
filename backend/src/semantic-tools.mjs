@@ -1,3 +1,4 @@
+import {discoverGeneralKnowledge} from './general-knowledge.mjs';
 import {redactContact} from './privacy.mjs';
 import {retrieveIngredientKnowledge} from './ingredient-knowledge.mjs';
 import {checkCompatibility} from './ingredient-compatibility.mjs';
@@ -6,6 +7,7 @@ export const semanticTools=[{type:'function',function:{name:'search_verified_pro
 semanticTools.push({type:'function',function:{name:'lookup_verified_ingredient',description:'Scientific ingredient specialist: retrieve reviewed INCI facts and source for an exact ingredient name. Missing records are not evidence of safety or efficacy.',parameters:{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false}}});
 semanticTools.push({type:'function',function:{name:'check_ingredient_interactions',description:'Formulation specialist: check reviewed interaction precautions for two to five exact INCI names. No rule does not imply safety.',parameters:{type:'object',properties:{names:{type:'array',items:{type:'string'},minItems:2,maxItems:5}},required:['names'],additionalProperties:false}}});
 semanticTools.push({type:'function',function:{name:'review_selected_product_evidence',description:'Evidence specialist: retrieve reviewed evidence for an explicitly selected product only. Respect evidence scope and methodology.',parameters:{type:'object',properties:{productId:{type:'string'}},required:['productId'],additionalProperties:false}}});
+semanticTools.push({type:'function',function:{name:'search_general_knowledge',description:'Global knowledge specialist: discover reviewed background ingredient facts. Never treat candidates as product identities or safety evidence.',parameters:{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false}}});
 export async function executeSemanticTool(db,call,scope={}){
  if(!semanticTools.some(t=>t.function.name===call?.function?.name))throw new Error('Unknown tool');
  const raw=call.function.arguments;
@@ -26,6 +28,12 @@ export async function executeSemanticTool(db,call,scope={}){
  return {...result,requested:args.names.length,matched:records.length,limitation:'Incomplete identity or absence of a rule cannot establish compatibility or individual safety.'};
  }
  if(!args||Object.keys(args).length!==1||typeof args.query!=='string'||args.query.trim().length<2||args.query.length>100||redactContact(args.query)!==args.query)throw new Error('Invalid query');
+ if(call.function.name==='search_general_knowledge'){
+ const records=await discoverGeneralKnowledge(db,args.query);
+ const bounded=[];
+ for(const record of records){if(JSON.stringify([...bounded,record]).length<=2800)bounded.push(record);}
+ return {records:bounded,limitation:'Reviewed background facts only; not product-specific evidence or proof of individual safety.'};
+ }
  if(call.function.name==='lookup_verified_ingredient'){
  const records=await retrieveIngredientKnowledge(db,[args.query]);
  if(JSON.stringify(records).length>3000)return {records:[],limitation:'Ingredient record exceeds safe context limit.'};
