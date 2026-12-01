@@ -10,18 +10,18 @@ const specialties=[
 export function normalizeArabicForRouting(value){
  return value.normalize('NFKC').replace(/[\u064B-\u065F\u0670\u0640]/gu,'').replace(/[أإآٱ]/gu,'ا').replace(/ى/gu,'ي');
 }
-const topicReset=/^(?:موضوع جديد|سؤال جديد|خلينا نغير الموضوع|خلينا نغيّر الموضوع|خلينا في موضوع ثاني|خلينا نتكلم عن|نشتي نتكلم عن|نرجع لموضوع|new topic)(?=\s|[:،,.!؟]|$)/iu;
+const topicReset=/^(?:موضوع جديد|سؤال جديد|خلينا نغير الموضوع|خلينا في موضوع ثاني|خلينا نتكلم عن|نشتي نتكلم عن|اشتي نتكلم عن|نرجع لموضوع|new topic)(?=\s|[:،,.!؟]|$)/iu;
 export function activeConversation(question,history=[]){
- if(topicReset.test(question.trim()))return {history:[],reset:true};
+ if(isTopicReset(question))return {history:[],reset:true};
  let start=0,reset=false;
- for(let i=0;i<history.length;i++)if(history[i].role==='user'&&typeof history[i].body==='string'&&topicReset.test(history[i].body.trim())){start=i;reset=true;}
+ for(let i=0;i<history.length;i++)if(history[i].role==='user'&&typeof history[i].body==='string'&&isTopicReset(history[i].body)){start=i;reset=true;}
  return {history:history.slice(start),reset};
 }
-export function isTopicReset(question){return topicReset.test(question.trim());}
+export function isTopicReset(question){return topicReset.test(normalizeArabicForRouting(question).trim());}
 export function activeUserContext(question,history=[]){
  const turns=[...history.filter(x=>x.role==='user'&&typeof x.body==='string').map(x=>x.body),question];
  let start=0;
- for(let i=0;i<turns.length;i++)if(topicReset.test(turns[i].trim()))start=i;
+ for(let i=0;i<turns.length;i++)if(isTopicReset(turns[i]))start=i;
  return turns.slice(start).join(' ');
 }
 export function scientificInstructions(question,history=[]){
