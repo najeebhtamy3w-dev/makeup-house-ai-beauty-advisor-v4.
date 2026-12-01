@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {scientificInstructions} from '../src/scientific.mjs';
+import {scientificInstructions,normalizeArabicForRouting} from '../src/scientific.mjs';
 test('Arabic follow-up retains hair specialization',()=>assert.match(scientificInstructions('مفاجئ',[{role:'user',body:'يتساقط شعري'}]),/hair:/));
 test('multiple cosmetic specialties combine',()=>{const s=scientificInstructions('روتين البشرة مع ريتينول');assert.match(s,/skin:/);assert.match(s,/routine:/);assert.match(s,/ingredients:/);});
 test('unknown subject retains domain and evidence constraints',()=>assert.match(scientificInstructions('hello'),/Never invent citations/));
@@ -13,3 +13,5 @@ test('explicit topic change with inline subject drops stale specialty',()=>{
  const s=scientificInstructions('موضوع جديد: روتين البشرة',[{role:'user',body:'قشرة الشعر'}]);assert.match(s,/skin:/);assert.match(s,/routine:/);assert.doesNotMatch(s,/hair:/);
 });
 test('Yemeni negation and natural Arabic guidance retained',()=>assert.match(scientificInstructions('مش دهني'),/Yemeni expressions/));
+
+test('Arabic diacritics and elongation do not break specialty routing',()=>{assert.match(scientificInstructions('شَـعْري يتساقط'),/hair:/);assert.equal(normalizeArabicForRouting('إِيــش'),'ايش');});
