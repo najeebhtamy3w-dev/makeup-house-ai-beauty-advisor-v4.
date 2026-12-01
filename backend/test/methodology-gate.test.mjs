@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {retrieveEvidence} from '../src/knowledge.mjs';
+const review=status=>JSON.stringify({findings:Object.fromEntries(['bias','sample_size','directness','precision','consistency'].map(k=>[k,{status,rationale:'reviewed'}]))});
+const retrieve=async methodology_json=>retrieveEvidence({prepare(){return {bind(){return {all:async()=>({results:[{id:'e1',source_url:'https://example.org',claim:'claim',evidence_type:'peer_reviewed',methodology_json}]})}}}}},[{id:'p1',revision:1}]);
+test('legacy research excluded',async()=>assert.deepEqual(await retrieve(null),[]));
+test('malformed review excluded',async()=>assert.deepEqual(await retrieve('{'),[]));
+test('high concern excluded',async()=>assert.deepEqual(await retrieve(review('high_concern')),[]));
+test('unknown excluded',async()=>assert.deepEqual(await retrieve(review('unknown')),[]));
+test('review with some concern retained with caveat',async()=>assert.equal((await retrieve(review('some_concern')))[0].methodologyStatus,'some_concern'));
