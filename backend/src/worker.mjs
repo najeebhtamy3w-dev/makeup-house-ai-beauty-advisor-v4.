@@ -1,3 +1,4 @@
+import {handleImages} from './images.mjs';
 import {authenticate} from './auth.mjs';
 import {whatsappLink,nextOutboxStatus} from './whatsapp.mjs';
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
@@ -7,6 +8,7 @@ export default {async fetch(request,env){
  if(url.pathname==='/health'&&request.method==='GET')return json({status:'ok',version:'4.0-dev'});
  const staff=await authenticate(request,env.DB);
  if(!staff)return json({error:'Unauthorized'},401);
+ const imageResponse=await handleImages(request,env,staff,url);if(imageResponse)return imageResponse;
  if(url.pathname==='/v1/products'&&request.method==='GET'){
  const q=(url.searchParams.get('q')??'').trim();
  if(!q||q.length>120)return json({error:'Invalid query'},400);
