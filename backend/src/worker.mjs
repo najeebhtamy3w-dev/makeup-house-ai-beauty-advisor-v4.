@@ -37,7 +37,7 @@ export default {async fetch(request,env){
  if(url.pathname==='/v1/products'&&request.method==='GET'){
  const q=(url.searchParams.get('q')??'').trim();
  if(!q||q.length>120)return json({error:'Invalid query'},400);
- const rows=await env.DB.prepare("SELECT id,name,brand,variant,barcode,revision FROM products WHERE review_status='verified' AND (barcode=? OR instr(lower(name),lower(?))>0) LIMIT 30").bind(q,q).all();
+ const rows=await env.DB.prepare("SELECT id,name,brand,variant,barcode,revision FROM products WHERE review_status='verified' AND (barcode=? OR instr(lower(name),lower(?))>0 OR instr(lower(coalesce(brand,'')),lower(?))>0 OR instr(lower(coalesce(variant,'')),lower(?))>0) ORDER BY CASE WHEN barcode=? THEN 0 ELSE 1 END,name,id LIMIT 30").bind(q,q,q,q,q).all();
  return json({products:rows.results});
  }
  if(url.pathname==='/v1/outbox'&&request.method==='GET'){
