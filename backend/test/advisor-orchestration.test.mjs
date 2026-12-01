@@ -15,3 +15,5 @@ test('ingredient review distinguishes partial, matched and unknown coverage',()=
  assert.equal(status({requested:0,matched:0,incompleteLists:0}),'unknown');
  assert.equal(status(undefined),'unknown');
 });
+
+test('partial ingredient disclosure cannot be omitted by model',()=>{const review=scientificReviewContext({ingredients:{coverageDetails:{requested:3,matched:1,incompleteLists:0}}});const result=applyScientificReview({claims:[],limitations:[]},review);assert.match(result.limitations[0],/جزئية/);});
