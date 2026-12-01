@@ -13,3 +13,13 @@ test('invalid cached JSON excluded',async()=>{
  const db={prepare(){return {bind(){return {first:async()=>({analysis_json:'bad'})}}}}};
  assert.deepEqual(await retrieveAnalyses(db,[p],[]),[]);
 });
+
+test('cache invalidates on scientific scope and methodology changes',async()=>{
+ const original={...e,scope:'research',methodologyStatus:'low_concern'};
+ const hash=await evidenceFingerprint(p,[original]);
+ for(const change of [{scope:'label'},{methodologyStatus:'some_concern'},{claim:'revised'},{source:'https://example.org/new'}])assert.notEqual(await evidenceFingerprint(p,[{...original,...change}]),hash);
+});
+test('cache fingerprint is independent of retrieval order and unrelated products',async()=>{
+ const second={...e,id:'e2'};
+ assert.equal(await evidenceFingerprint(p,[e,second]),await evidenceFingerprint(p,[second,{...e,id:'other',productId:'p2'},e]));
+});
