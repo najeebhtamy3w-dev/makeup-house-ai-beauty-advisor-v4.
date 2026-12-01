@@ -21,5 +21,20 @@ test('mock successful request settles reported cost',async()=>{
  let batches=0;
  const db={prepare(sql){return {bind(...args){return {sql,args}}}},batch:async()=>{batches++;return [{meta:{changes:1}},{meta:{changes:1}}]}};
  const r=await handleAdvisor(req({question:'العناية بالبشرة'}),{...env,DB:db},staff,async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'نصيحة تجريبية'}}],usage:{cost:0.0001},model:'mock'}));
- assert.equal(r.status,200);assert.equal(batches,2);assert.equal((await r.json()).answer,'نصيحة تجريبية');
+ assert.equal(r.status,200);assert.equal(batches,3);assert.equal((await r.json()).answer,'نصيحة تجريبية');
+});
+
+test('foreign consultation denied before upstream',async()=>{
+ const db={prepare(){return {bind(){return {first:async()=>null}}}}};
+ assert.equal((await handleAdvisor(req({question:'متابعة',consultationId:'other'}),{...env,DB:db},staff,noFetch)).status,404);
+});
+test('null JSON rejected',async()=>assert.equal((await handleAdvisor(req(null),env,staff,noFetch)).status,400));
+test('follow-up receives previous conversation',async()=>{
+ let sent;
+ const db={prepare(sql){return {bind(){return {first:async()=>({id:'c1'}),all:async()=>({results:[{role:'assistant',body:'هل التساقط مفاجئ؟'},{role:'user',body:'يتساقط شعري'}]})}}}},batch:async()=>[{meta:{changes:1}},{meta:{changes:1}}]};
+ const response=await handleAdvisor(req({question:'مفاجئ',consultationId:'c1'}),{...env,DB:db},staff,async(u,options)=>{sent=JSON.parse(options.body);return Response.json({choices:[{finish_reason:'stop',message:{content:'متابعة تجريبية'}}],usage:{cost:0.0001}})});
+ assert.equal(response.status,200);
+ const context=JSON.parse(sent.messages[1].content);
+ assert.equal(context.history[0].body,'يتساقط شعري');
+ assert.equal(context.question,'مفاجئ');
 });
