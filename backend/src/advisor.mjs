@@ -1,3 +1,4 @@
+import {assessIndividualSuitability} from './individual-suitability.mjs';
 import {discoverGeneralKnowledge} from './general-knowledge.mjs';
 import {rankIngredientContext} from './ingredient-ranking.mjs';
 import {rankScientificEvidence} from './evidence-ranking.mjs';
@@ -62,7 +63,7 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  const analyses=await retrieveAnalyses(env.DB,products,evidence);
  const review=scientificReviewContext({products,evidence,conflicts,ingredients});
  let generalKnowledge=env.AI_GENERAL_KNOWLEDGE_ENABLED==='true'?await discoverGeneralKnowledge(env.DB,redactContact(input.question)):[];
- const buildContext=()=>JSON.stringify({question:redactContact(input.question),history:history.map(x=>({...x,body:redactContact(x.body)})),products:verifiedProducts(products).map(({evidence_json,...p})=>p),evidence,analyses,conflicts,ingredients,review,generalKnowledge,...(recalled.length?{recalledEarlierUserTurns:recalled}:{}),cosmeticProfile:customer.profile});
+ const suitability=assessIndividualSuitability(products,customer.profile); const buildContext=()=>JSON.stringify({suitability,question:redactContact(input.question),history:history.map(x=>({...x,body:redactContact(x.body)})),products:verifiedProducts(products).map(({evidence_json,...p})=>p),evidence,analyses,conflicts,ingredients,review,generalKnowledge,...(recalled.length?{recalledEarlierUserTurns:recalled}:{}),cosmeticProfile:customer.profile});
  let context=buildContext();
  if(context.length>24000)return json({error:'Context too large'},413);
  const month=new Date().toISOString().slice(0,7),id=crypto.randomUUID();
