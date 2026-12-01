@@ -1,14 +1,23 @@
 import {redactContact} from './privacy.mjs';
 import {retrieveIngredientKnowledge} from './ingredient-knowledge.mjs';
 import {checkCompatibility} from './ingredient-compatibility.mjs';
+import {retrieveEvidence} from './knowledge.mjs';
 export const semanticTools=[{type:'function',function:{name:'search_verified_products',description:'Find verified catalog product identities by name or brand. Never infer identity from a vague reference.',parameters:{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false}}}];
 semanticTools.push({type:'function',function:{name:'lookup_verified_ingredient',description:'Scientific ingredient specialist: retrieve reviewed INCI facts and source for an exact ingredient name. Missing records are not evidence of safety or efficacy.',parameters:{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false}}});
 semanticTools.push({type:'function',function:{name:'check_ingredient_interactions',description:'Formulation specialist: check reviewed interaction precautions for two to five exact INCI names. No rule does not imply safety.',parameters:{type:'object',properties:{names:{type:'array',items:{type:'string'},minItems:2,maxItems:5}},required:['names'],additionalProperties:false}}});
-export async function executeSemanticTool(db,call){
+semanticTools.push({type:'function',function:{name:'review_selected_product_evidence',description:'Evidence specialist: retrieve reviewed evidence for an explicitly selected product only. Respect evidence scope and methodology.',parameters:{type:'object',properties:{productId:{type:'string'}},required:['productId'],additionalProperties:false}}});
+export async function executeSemanticTool(db,call,scope={}){
  if(!semanticTools.some(t=>t.function.name===call?.function?.name))throw new Error('Unknown tool');
  const raw=call.function.arguments;
  if(typeof raw!=='string'||raw.length>1000)throw new Error('Invalid tool arguments');
  const args=JSON.parse(raw);
+ if(call.function.name==='review_selected_product_evidence'){
+ if(!args||Object.keys(args).length!==1||typeof args.productId!=='string'||!Array.isArray(scope.products))throw new Error('Invalid evidence scope');
+ const product=scope.products.find(p=>p.id===args.productId);
+ if(!product)throw new Error('Product not selected');
+ const evidence=await retrieveEvidence(db,[product]);
+ return {evidence:evidence.filter(e=>scope.evidenceIds?.includes(e.id)).slice(0,3),limitation:'Only previously authorized evidence; no new product claims or inference of efficacy.'};
+ }
  if(call.function.name==='check_ingredient_interactions'){
  if(!args||Object.keys(args).length!==1||!Array.isArray(args.names)||args.names.length<2||args.names.length>5||args.names.some(n=>typeof n!=='string'||n.trim().length<2||n.length>100||redactContact(n)!==n))throw new Error('Invalid ingredient names');
  const records=await retrieveIngredientKnowledge(db,args.names);
