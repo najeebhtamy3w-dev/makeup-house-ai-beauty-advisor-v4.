@@ -22,6 +22,6 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
   ids.add(call.id);
  }
  const results=await Promise.all(first.toolCalls.map(async call=>({role:'tool',tool_call_id:call.id,content:JSON.stringify(await executeSemanticTool(env.DB,call))})));
- const second=await invoke({tools:undefined,toolMessages:[{role:'assistant',content:null,tool_calls:first.toolCalls},...results]});
+ const second=await invoke({tools:semanticTools,toolChoice:'none',toolMessages:[{role:'assistant',content:null,tool_calls:first.toolCalls},...results]});
  return {...second,actualMicro:spent};
 }
