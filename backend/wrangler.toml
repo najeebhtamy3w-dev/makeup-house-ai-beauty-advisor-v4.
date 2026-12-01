@@ -11,5 +11,8 @@ database_name = "mh-beauty-v4-db"
 database_id = "562d2bf8-df4f-4a4f-aeb7-e945380b974d"
 migrations_dir = "migrations"
 
-# R2 integration pending implementation and verification.
 # No AI secrets or customer data in source control.
+
+[[r2_buckets]]
+binding = "IMAGES"
+bucket_name = "mh-beauty-v4-images"
