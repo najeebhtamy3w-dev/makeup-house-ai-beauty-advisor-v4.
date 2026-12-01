@@ -1,3 +1,4 @@
+import {retrieveAnalyses} from './analysis-cache.mjs';
 import {retrieveEvidence} from './knowledge.mjs';
 import {scientificInstructions} from './scientific.mjs';
 import {generateAI} from './ai-provider.mjs';
@@ -26,7 +27,8 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  history=rows.results.reverse().map(x=>({role:x.role,body:x.body.slice(0,2000)}));
  }
  const evidence=await retrieveEvidence(env.DB,products);
- const context=JSON.stringify({question:input.question,history,products:verifiedProducts(products).map(({evidence_json,...p})=>p),evidence});
+ const analyses=await retrieveAnalyses(env.DB,products,evidence);
+ const context=JSON.stringify({question:input.question,history,products:verifiedProducts(products).map(({evidence_json,...p})=>p),evidence,analyses});
  if(context.length>24000)return json({error:'Context too large'},413);
  const month=new Date().toISOString().slice(0,7),id=crypto.randomUUID();
  // D1 batch is transactional; insert only if the budget update can be made.
