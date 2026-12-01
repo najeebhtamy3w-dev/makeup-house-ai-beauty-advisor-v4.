@@ -24,3 +24,5 @@ test('revocation prevents second cloud call',async()=>{
  await assert.rejects(runAgentLoop(env,request,{authorize:async()=>++count===1,capMicro:100,fetcher:transport(bodies)}),/authorization denied/);
  assert.equal(bodies.length,1);
 });
+
+test('insufficient remaining reserve prevents second call',async()=>{const bodies=[];await assert.rejects(runAgentLoop(env,request,{authorize:async()=>true,capMicro:15,perCallReserveMicro:10,fetcher:transport(bodies)}),/Insufficient remaining/);assert.equal(bodies.length,1);});
