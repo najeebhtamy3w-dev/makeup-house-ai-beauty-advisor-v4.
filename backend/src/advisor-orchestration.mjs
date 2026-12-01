@@ -16,6 +16,7 @@ export function applyScientificReview(validated,review){
  const blocked=new Set(review.conflictingIds);
  const claims=validated.claims.filter(c=>!c.evidenceIds.some(id=>blocked.has(id)));
  const limitations=[...new Set(validated.limitations)];
+ if(review.tasks?.some(t=>t.specialty==='ingredient_coverage'&&t.status==='partial'))limitations.unshift('المعرفة المتاحة بالمكونات جزئية؛ لا يمكن تأكيد سلامة التركيبة أو توافقها بالكامل.');
  if(blocked.size)limitations.unshift('توجد أدلة علمية متعارضة ضمن البيانات المتاحة؛ لا يمكن اعتماد نتيجة قطعية بشأنها.');
  return {...validated,claims,limitations:[...new Set(limitations)].slice(0,8)};
 }
