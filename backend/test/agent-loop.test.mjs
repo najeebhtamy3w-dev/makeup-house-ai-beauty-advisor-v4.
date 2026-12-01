@@ -15,6 +15,8 @@ test('agent executes search and sends tool results to second model call',async()
  const result=await runAgentLoop(env,request,{authorize:async()=>true,capMicro:100,fetcher:transport(bodies)});
  assert.equal(result.actualMicro,20);
  assert.equal(bodies.length,2);
+ assert.equal(bodies[1].tool_choice,'none');
+ assert.equal(bodies[1].tools[0].function.name,'search_verified_products');
  assert.equal(bodies[1].messages.at(-1).tool_call_id,'call1');
  assert.equal(JSON.parse(bodies[1].messages.at(-1).content).candidates[0].id,'p1');
  assert.equal(result.text,'Verified candidate');
@@ -26,3 +28,5 @@ test('revocation prevents second cloud call',async()=>{
 });
 
 test('insufficient remaining reserve prevents second call',async()=>{const bodies=[];await assert.rejects(runAgentLoop(env,request,{authorize:async()=>true,capMicro:15,perCallReserveMicro:10,fetcher:transport(bodies)}),/Insufficient remaining/);assert.equal(bodies.length,1);});
+
+test('model cannot initiate a third call',async()=>{let calls=0;const fetcher=async()=>{calls++;return new Response(JSON.stringify({usage:{cost:0.00001},choices:[{finish_reason:'tool_calls',message:{tool_calls:[call]}}]}));};await assert.rejects(runAgentLoop(env,request,{authorize:async()=>true,capMicro:100,fetcher}),/Incomplete router response/);assert.equal(calls,2);});
