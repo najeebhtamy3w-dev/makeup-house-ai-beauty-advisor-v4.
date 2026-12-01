@@ -1,3 +1,12 @@
+export function validateComparison(c){
+ if(!c||typeof c!=='object'||!['supports','opposes','inconclusive'].includes(c.direction))return null;
+ const out={direction:c.direction};
+ for(const k of ['claimKey','population','concentration','outcome','duration']){
+ if(typeof c[k]!=='string'||!c[k].trim()||c[k].length>200)return null;
+ out[k]=c[k].trim();
+ }
+ return out;
+}
 export function detectEvidenceConflicts(evidence){
  const groups=new Map();
  for(const e of evidence){
