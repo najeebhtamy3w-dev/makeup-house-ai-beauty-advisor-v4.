@@ -1,3 +1,4 @@
+import {scientificReviewContext,applyScientificReview} from './advisor-orchestration.mjs';
 import {ingredientContext} from './ingredient-context.mjs';
 import {detectEvidenceConflicts} from './evidence-conflict.mjs';
 import {validateScientificOutput} from './scientific-output.mjs';
@@ -37,7 +38,8 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  const conflicts=detectEvidenceConflicts(evidence);
  const ingredients=await ingredientContext(env.DB,products);
  const analyses=await retrieveAnalyses(env.DB,products,evidence);
- const context=JSON.stringify({question:redactContact(input.question),history:history.map(x=>({...x,body:redactContact(x.body)})),products:verifiedProducts(products).map(({evidence_json,...p})=>p),evidence,analyses,conflicts,ingredients});
+ const review=scientificReviewContext({products,evidence,conflicts,ingredients});
+ const context=JSON.stringify({question:redactContact(input.question),history:history.map(x=>({...x,body:redactContact(x.body)})),products:verifiedProducts(products).map(({evidence_json,...p})=>p),evidence,analyses,conflicts,ingredients,review});
  if(context.length>24000)return json({error:'Context too large'},413);
  const month=new Date().toISOString().slice(0,7),id=crypto.randomUUID();
  // D1 batch is transactional; insert only if the budget update can be made.
@@ -56,8 +58,9 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  env.DB.prepare("UPDATE ai_requests SET status='settled',actual_micro=? WHERE id=? AND status='reserved'").bind(actual,id)
  ]);
  if(settlement.some(x=>x.meta.changes!==1))return json({error:'Settlement verification required'},503);
- const validated=validateScientificOutput(output.text,products,evidence);
- if(!validated)return json({error:'Scientific output rejected',requestId:id},502);
+ const parsed=validateScientificOutput(output.text,products,evidence);
+ if(!parsed)return json({error:'Scientific output rejected',requestId:id},502);
+ const validated=applyScientificReview(parsed,review);
  const writes=[];
  if(input.consultationId===undefined)writes.push(env.DB.prepare('INSERT INTO consultations(id,staff_id,product_ids_json) VALUES(?,?,?)').bind(consultationId,staff.id,JSON.stringify([...new Set(selectedIds)])));
  if(input.consultationId!==undefined&&input.productIds!==undefined)writes.push(env.DB.prepare('UPDATE consultations SET product_ids_json=? WHERE id=? AND staff_id=?').bind(JSON.stringify([...new Set(selectedIds)]),consultationId,staff.id));
