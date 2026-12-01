@@ -1,3 +1,5 @@
+import {handleIngredientAdmin} from './ingredient-admin.mjs';
+import {cloudReadiness} from './cloud-readiness.mjs';
 import {handleIngredientResearch} from './ingredients-research.mjs';
 import {handleResearch} from './research.mjs';
 import {handleAnalysisGenerate} from './analysis-generate.mjs';
@@ -24,6 +26,8 @@ export default {async fetch(request,env){
  try{if(env.IMAGES){await env.IMAGES.head('__runtime_probe__/nonexistent');images=true;}}catch{}
  return json({database,images},database&&images?200:503);
  }
+ if(url.pathname==='/v1/runtime/ai'&&request.method==='GET'){if(staff.role!=='manager')return json({error:'Forbidden'},403);return json(cloudReadiness(env));}
+ const ingredientAdmin=await handleIngredientAdmin(request,env,staff,url);if(ingredientAdmin)return ingredientAdmin;
  const sessionResponse=await handleSessions(request,env,staff,url);if(sessionResponse)return sessionResponse;
  const staffResponse=await handleStaff(request,env,staff,url);if(staffResponse)return staffResponse;
  const evidenceResponse=await handleEvidence(request,env,staff,url);if(evidenceResponse)return evidenceResponse;
