@@ -6,3 +6,12 @@ test('conflicting claims removed deterministically',()=>{const review=scientific
 test('unconflicted claims preserved',()=>{const x={claims:[{evidenceIds:['a']}],limitations:[]};assert.deepEqual(applyScientificReview(x,scientificReviewContext({})),x);});
 
 test('conflict review preserves limitation bound and mandatory warning',()=>{const review=scientificReviewContext({conflicts:[{supports:['a'],opposes:['b']}]});const result=applyScientificReview({claims:[],limitations:Array.from({length:8},(_,i)=>'limit '+i)},review);assert.equal(result.limitations.length,8);assert.match(result.limitations[0],/متعارضة/);});
+
+test('ingredient review distinguishes partial, matched and unknown coverage',()=>{
+ const status=coverageDetails=>scientificReviewContext({ingredients:{coverageDetails}}).tasks.find(t=>t.specialty==='ingredient_coverage').status;
+ assert.equal(status({requested:5,matched:2,incompleteLists:0}),'partial');
+ assert.equal(status({requested:2,matched:2,incompleteLists:1}),'partial');
+ assert.equal(status({requested:2,matched:2,incompleteLists:0}),'listed_names_matched');
+ assert.equal(status({requested:0,matched:0,incompleteLists:0}),'unknown');
+ assert.equal(status(undefined),'unknown');
+});
