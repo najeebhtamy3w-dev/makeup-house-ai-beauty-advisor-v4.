@@ -1,3 +1,4 @@
+import {handleProductImport} from './product-import.mjs';
 import {handleIngredientImport} from './ingredient-import.mjs';
 import {handleIngredientAdmin} from './ingredient-admin.mjs';
 import {cloudReadiness} from './cloud-readiness.mjs';
@@ -39,6 +40,7 @@ export default {async fetch(request,env){
  const ingredientResponse=await handleIngredientResearch(request,env,staff,url);if(ingredientResponse)return ingredientResponse;
  if(url.pathname==='/v1/advisor'&&request.method==='POST')return await handleAdvisor(request,env,staff);
  const imageResponse=await handleImages(request,env,staff,url);if(imageResponse)return imageResponse;
+ const importResponse=await handleProductImport(request,env,staff,url);if(importResponse)return importResponse;
  const productResponse=await handleProducts(request,env,staff,url);if(productResponse)return productResponse;
  if(url.pathname==='/v1/products'&&request.method==='GET'){
  const q=(url.searchParams.get('q')??'').trim();
