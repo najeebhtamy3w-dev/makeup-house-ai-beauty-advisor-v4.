@@ -1,8 +1,9 @@
 import {generateRouter} from './openrouter.mjs';
 import {semanticTools,executeSemanticTool} from './semantic-tools.mjs';
-export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserveMicro=Math.floor(capMicro/2),fetcher=fetch}){
+export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserveMicro=Math.floor(capMicro/2),fetcher=fetch,maxCalls=2}){
  if(typeof authorize!=='function'||!Number.isSafeInteger(capMicro)||capMicro<=0)throw new Error('Invalid agent authorization');
  if(!Number.isSafeInteger(perCallReserveMicro)||perCallReserveMicro<=0||perCallReserveMicro>capMicro)throw new Error('Invalid call reserve');
+ if(!Number.isSafeInteger(maxCalls)||maxCalls<1||maxCalls>4)throw new Error('Invalid stage limit');
  let spent=0;
  async function invoke(extra){
   if(capMicro-spent<perCallReserveMicro)throw new Error('Insufficient remaining agent budget');
@@ -14,14 +15,20 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
   if(Math.ceil(cost*1000000)>perCallReserveMicro||spent>capMicro)throw new Error('Agent budget exceeded');
   return result;
  }
- const first=await invoke({tools:semanticTools});
- if(!first.toolCalls)return {...first,actualMicro:spent};
- const ids=new Set();
- for(const call of first.toolCalls){
-  if(typeof call.id!=='string'||!call.id||call.id.length>128||ids.has(call.id)||call.type!=='function')throw new Error('Invalid tool call');
-  ids.add(call.id);
+ const ids=new Set(), signatures=new Set(), transcript=[];
+ for(let stage=0;stage<maxCalls;stage++){
+  const final=stage===maxCalls-1;
+  const result=await invoke({tools:semanticTools,toolChoice:final?'none':'auto',toolMessages:transcript});
+  if(!result.toolCalls)return {...result,actualMicro:spent};
+  if(final)throw new Error('Agent stage limit');
+  for(const call of result.toolCalls){
+   if(typeof call.id!=='string'||!call.id||call.id.length>128||ids.has(call.id)||call.type!=='function')throw new Error('Invalid tool call');
+   const signature=JSON.stringify([call.function?.name,JSON.parse(call.function?.arguments)]);
+   if(signatures.has(signature))throw new Error('Repeated tool call');
+   signatures.add(signature);ids.add(call.id);
+  }
+  const results=await Promise.all(result.toolCalls.map(async call=>({role:'tool',tool_call_id:call.id,content:JSON.stringify(await executeSemanticTool(env.DB,call))})));
+  transcript.push({role:'assistant',content:null,tool_calls:result.toolCalls},...results);
  }
- const results=await Promise.all(first.toolCalls.map(async call=>({role:'tool',tool_call_id:call.id,content:JSON.stringify(await executeSemanticTool(env.DB,call))})));
- const second=await invoke({tools:semanticTools,toolChoice:'none',toolMessages:[{role:'assistant',content:null,tool_calls:first.toolCalls},...results]});
- return {...second,actualMicro:spent};
+ throw new Error('Agent stage limit');
 }
