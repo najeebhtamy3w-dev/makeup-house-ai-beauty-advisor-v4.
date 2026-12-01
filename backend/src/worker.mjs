@@ -17,6 +17,13 @@ export default {async fetch(request,env){
  if(url.pathname==='/health'&&request.method==='GET')return json({status:'ok',version:'4.0-dev'});
  const staff=await authenticate(request,env.DB);
  if(!staff)return json({error:'Unauthorized'},401);
+ if(url.pathname==='/v1/runtime/storage'&&request.method==='GET'){
+ if(staff.role!=='manager')return json({error:'Forbidden'},403);
+ let database=false,images=false;
+ try{const row=await env.DB.prepare('SELECT 1 AS ok').first();database=row?.ok===1;}catch{}
+ try{if(env.IMAGES){await env.IMAGES.head('__runtime_probe__/nonexistent');images=true;}}catch{}
+ return json({database,images},database&&images?200:503);
+ }
  const sessionResponse=await handleSessions(request,env,staff,url);if(sessionResponse)return sessionResponse;
  const staffResponse=await handleStaff(request,env,staff,url);if(staffResponse)return staffResponse;
  const evidenceResponse=await handleEvidence(request,env,staff,url);if(evidenceResponse)return evidenceResponse;
