@@ -1,3 +1,4 @@
+import {handleResearch} from './research.mjs';
 import {handleAnalysisGenerate} from './analysis-generate.mjs';
 import {handleAnalysisReview} from './analysis-review.mjs';
 import {handleProducts} from './products.mjs';
@@ -20,6 +21,7 @@ export default {async fetch(request,env){
  const evidenceResponse=await handleEvidence(request,env,staff,url);if(evidenceResponse)return evidenceResponse;
  const analysisResponse=await handleAnalysisReview(request,env,staff,url);if(analysisResponse)return analysisResponse;
  const generationResponse=await handleAnalysisGenerate(request,env,staff,url);if(generationResponse)return generationResponse;
+ const researchResponse=await handleResearch(request,env,staff,url);if(researchResponse)return researchResponse;
  if(url.pathname==='/v1/advisor'&&request.method==='POST')return await handleAdvisor(request,env,staff);
  const imageResponse=await handleImages(request,env,staff,url);if(imageResponse)return imageResponse;
  const productResponse=await handleProducts(request,env,staff,url);if(productResponse)return productResponse;
