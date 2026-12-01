@@ -1,0 +1,13 @@
+import {redactContact} from './privacy.mjs';
+export async function customerContext(db,staff,id){
+ if(id==null)return {profile:null};
+ if(staff.role!=='manager')return {error:403};
+ if(typeof id!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(id))return {error:400};
+ const row=await db.prepare('SELECT cosmetic_profile_json FROM customers WHERE id=?').bind(id).first();
+ if(!row)return {error:404};
+ let raw;try{raw=JSON.parse(row.cosmetic_profile_json??'{}');}catch{return {error:503};}
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))return {error:503};
+ const profile={};
+ for(const k of ['skin_type','hair_type'])if(typeof raw[k]==='string'&&raw[k].length<=80)profile[k]=redactContact(raw[k]);
+ return {profile};
+}

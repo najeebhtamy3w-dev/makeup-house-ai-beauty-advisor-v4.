@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {customerContext} from '../src/customer-context.mjs';
+test('employee cannot retrieve linked profile',async()=>assert.deepEqual(await customerContext(null,{role:'employee'},'a'),{error:403}));
+test('anonymous consultation requires no lookup',async()=>assert.deepEqual(await customerContext(null,{role:'employee'},null),{profile:null}));
+test('only minimal cosmetic attributes forwarded',async()=>{const db={prepare(sql){assert.match(sql,/SELECT cosmetic_profile_json FROM/);return {bind(){return {first:async()=>({cosmetic_profile_json:JSON.stringify({skin_type:'dry',hair_type:'curly',name:'Private',phone:'123456789',goals:'private text'})})}}}}};assert.deepEqual(await customerContext(db,{role:'manager'},'a'),{profile:{skin_type:'dry',hair_type:'curly'}});});
