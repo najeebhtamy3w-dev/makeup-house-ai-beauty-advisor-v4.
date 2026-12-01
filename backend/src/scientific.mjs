@@ -8,6 +8,13 @@ const specialties=[
  ['comparison',/مقارن|أفضل|افضل|فرق|compare/iu,'Comparison: compare verified attributes only; explain missing evidence.']
 ];
 const topicReset=/^(?:موضوع جديد|سؤال جديد|خلينا نغير الموضوع|خلينا نغيّر الموضوع|خلينا في موضوع ثاني|خلينا نتكلم عن|نشتي نتكلم عن|نرجع لموضوع|new topic)(?=\s|[:،,.!؟]|$)/iu;
+export function activeConversation(question,history=[]){
+ if(topicReset.test(question.trim()))return {history:[],reset:true};
+ let start=0,reset=false;
+ for(let i=0;i<history.length;i++)if(history[i].role==='user'&&typeof history[i].body==='string'&&topicReset.test(history[i].body.trim())){start=i;reset=true;}
+ return {history:history.slice(start),reset};
+}
+export function isTopicReset(question){return topicReset.test(question.trim());}
 export function activeUserContext(question,history=[]){
  const turns=[...history.filter(x=>x.role==='user'&&typeof x.body==='string').map(x=>x.body),question];
  let start=0;
