@@ -1,0 +1,13 @@
+export function detectEvidenceConflicts(evidence){
+ const groups=new Map();
+ for(const e of evidence){
+ const c=e.comparison;
+ if(!c||!['supports','opposes','inconclusive'].includes(c.direction))continue;
+ const fields=[e.productId,c.claimKey,c.population,c.concentration,c.outcome,c.duration];
+ if(fields.some(v=>typeof v!=='string'||!v.trim()||v.length>200||v.trim().toLowerCase()==='unknown'))continue;
+ const key=JSON.stringify(fields.map(v=>v.trim().toLowerCase()));
+ if(!groups.has(key))groups.set(key,{supports:[],opposes:[],inconclusive:[]});
+ groups.get(key)[c.direction].push(e.id);
+ }
+ return [...groups.entries()].filter(([,g])=>g.supports.length&&g.opposes.length).map(([key,g])=>({context:JSON.parse(key),...g,status:'conflicting',resolution:'requires_scientific_review'}));
+}
