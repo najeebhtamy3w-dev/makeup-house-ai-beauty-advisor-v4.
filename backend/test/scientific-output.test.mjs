@@ -10,3 +10,6 @@ test('rejects unverified product',()=>assert.equal(v(make('fake'),products,evide
 test('rejects plain text',()=>assert.equal(v('answer',products,evidence),null));
 
 test('rejects unsupported assertion even with real reference',()=>assert.equal(v(make().replace('ادعاء','يعالج جميع الأمراض'),products,evidence),null));
+
+test('rejects ambiguous duplicate evidence identifiers',()=>assert.equal(v(make(),products,[...evidence,{...evidence[0]}]),null));
+test('rejects repeated claims',()=>{const x=JSON.parse(make());x.claims.push(x.claims[0]);assert.equal(v(JSON.stringify(x),products,evidence),null);});
