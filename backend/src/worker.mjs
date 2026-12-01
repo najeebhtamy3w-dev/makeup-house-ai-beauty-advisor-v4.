@@ -1,0 +1,37 @@
+import {authenticate} from './auth.mjs';
+import {whatsappLink,nextOutboxStatus} from './whatsapp.mjs';
+const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
+export default {async fetch(request,env){
+ try{
+ const url=new URL(request.url);
+ if(url.pathname==='/health'&&request.method==='GET')return json({status:'ok',version:'4.0-dev'});
+ const staff=await authenticate(request,env.DB);
+ if(!staff)return json({error:'Unauthorized'},401);
+ if(url.pathname==='/v1/products'&&request.method==='GET'){
+ const q=(url.searchParams.get('q')??'').trim();
+ if(!q||q.length>120)return json({error:'Invalid query'},400);
+ const rows=await env.DB.prepare("SELECT id,name,brand,variant,barcode,revision FROM products WHERE review_status='verified' AND (barcode=? OR instr(lower(name),lower(?))>0) LIMIT 30").bind(q,q).all();
+ return json({products:rows.results});
+ }
+ if(url.pathname==='/v1/outbox'&&request.method==='GET'){
+ if(staff.role!=='manager')return json({error:'Forbidden'},403);
+ const rows=await env.DB.prepare("SELECT outbox.id,outbox.body,outbox.status,outbox.due_at,customers.name FROM outbox JOIN customers ON customers.id=outbox.customer_id WHERE customers.contact_consent=1 AND outbox.status IN ('pending','approved','opened') AND (due_at IS NULL OR due_at<=CURRENT_TIMESTAMP) ORDER BY outbox.created_at LIMIT 100").all();
+ return json({messages:rows.results});
+ }
+ const match=url.pathname.match(/^\/v1\/outbox\/([A-Za-z0-9_-]{1,80})$/);
+ if(match&&request.method==='POST'){
+ if(staff.role!=='manager')return json({error:'Forbidden'},403);
+ if(Number(request.headers.get('Content-Length')??0)>4096)return json({error:'Too large'},413);
+ const raw=await request.text();if(raw.length>4096)return json({error:'Too large'},413);
+ let action;try{action=JSON.parse(raw).action}catch{return json({error:'Invalid JSON'},400)}
+ const row=await env.DB.prepare('SELECT outbox.*,customers.phone,customers.contact_consent FROM outbox JOIN customers ON customers.id=outbox.customer_id WHERE outbox.id=?').bind(match[1]).first();
+ if(!row)return json({error:'Not found'},404);
+ let next;try{next=nextOutboxStatus(row.status,action,staff.role,row.contact_consent===1)}catch{return json({error:'Transition denied'},409)}
+ const link=next==='opened'?whatsappLink(row.phone,row.body):undefined;
+ const result=await env.DB.prepare('UPDATE outbox SET status=? WHERE id=? AND status=? AND EXISTS(SELECT 1 FROM customers WHERE id=outbox.customer_id AND contact_consent=1)').bind(next,row.id,row.status).run();
+ if(result.meta.changes!==1)return json({error:'Conflict'},409);
+ return json({status:next,link});
+ }
+ return json({error:'Not found'},404);
+ }catch{return json({error:'Internal error'},500)}
+}};
