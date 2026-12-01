@@ -1,0 +1,12 @@
+PRAGMA foreign_keys=ON;
+CREATE TABLE staff(id TEXT PRIMARY KEY, role TEXT NOT NULL CHECK(role IN ('employee','manager')), active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE products(id TEXT PRIMARY KEY, barcode TEXT, name TEXT NOT NULL, brand TEXT, variant TEXT, ingredients_json TEXT, evidence_json TEXT, review_status TEXT NOT NULL DEFAULT 'draft' CHECK(review_status IN ('draft','verified','rejected')), revision INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX product_barcode ON products(barcode);
+CREATE TABLE product_images(id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES products(id), object_key TEXT NOT NULL UNIQUE);
+CREATE TABLE customers(id TEXT PRIMARY KEY, name TEXT NOT NULL, phone TEXT NOT NULL, consent_at TEXT, contact_consent INTEGER NOT NULL DEFAULT 0, cosmetic_profile_json TEXT, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE consultations(id TEXT PRIMARY KEY, customer_id TEXT REFERENCES customers(id), staff_id TEXT NOT NULL REFERENCES staff(id), created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE messages(id TEXT PRIMARY KEY, consultation_id TEXT NOT NULL REFERENCES consultations(id), role TEXT NOT NULL CHECK(role IN ('user','assistant')), body TEXT NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE routines(id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(id), staff_id TEXT NOT NULL REFERENCES staff(id), plan_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE routine_products(routine_id TEXT REFERENCES routines(id), product_id TEXT REFERENCES products(id), product_revision INTEGER NOT NULL, PRIMARY KEY(routine_id,product_id));
+CREATE TABLE outbox(id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(id), routine_id TEXT REFERENCES routines(id), body TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','opened','sent_confirmed','cancelled')), due_at TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE audit_events(id TEXT PRIMARY KEY, staff_id TEXT REFERENCES staff(id), action TEXT NOT NULL, entity_id TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
