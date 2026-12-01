@@ -1,3 +1,4 @@
+import {handleSessions} from './sessions.mjs';
 import {handleAdvisor} from './advisor.mjs';
 import {handleImages} from './images.mjs';
 import {authenticate} from './auth.mjs';
@@ -9,6 +10,7 @@ export default {async fetch(request,env){
  if(url.pathname==='/health'&&request.method==='GET')return json({status:'ok',version:'4.0-dev'});
  const staff=await authenticate(request,env.DB);
  if(!staff)return json({error:'Unauthorized'},401);
+ const sessionResponse=await handleSessions(request,env,staff,url);if(sessionResponse)return sessionResponse;
  if(url.pathname==='/v1/advisor'&&request.method==='POST')return await handleAdvisor(request,env,staff);
  const imageResponse=await handleImages(request,env,staff,url);if(imageResponse)return imageResponse;
  if(url.pathname==='/v1/products'&&request.method==='GET'){
