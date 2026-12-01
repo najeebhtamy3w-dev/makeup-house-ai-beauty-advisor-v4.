@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateAI} from '../src/ai-provider.mjs';
+const env={AI_PROVIDER:'openrouter',OPENROUTER_API_KEY:'fake',OPENROUTER_MODEL:'openai/test'};
+const req={instructions:'cosmetics only',input:'مرطب',maxOutputTokens:100};
+test('explicit provider required',async()=>assert.rejects(generateAI({},req)));
+test('missing secret rejected',async()=>assert.rejects(generateAI({...env,OPENROUTER_API_KEY:''},req)));
+test('router request and privacy settings',async()=>{const out=await generateAI(env,req,async(url,opts)=>{assert.equal(url,'https://openrouter.ai/api/v1/chat/completions');const b=JSON.parse(opts.body);assert.equal(b.provider.data_collection,'deny');assert.equal(b.provider.allow_fallbacks,false);assert.equal(b.messages[1].content,'مرطب');return {ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:'ok'}}],usage:{total_tokens:10}})}});assert.equal(out.text,'ok')});
+test('no silent fallback on failure',async()=>{let calls=0;await assert.rejects(generateAI(env,req,async()=>{calls++;return {ok:false,status:402}}));assert.equal(calls,1)});
+test('truncation rejected',async()=>assert.rejects(generateAI(env,req,async()=>({ok:true,json:async()=>({choices:[{finish_reason:'length',message:{content:'partial'}}]})}))));
