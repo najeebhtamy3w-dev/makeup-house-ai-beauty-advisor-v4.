@@ -1,3 +1,4 @@
+import {validateComparison} from './evidence-conflict.mjs';
 import {assessMethodology} from './methodology-review.mjs';
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 async function body(request){
@@ -19,8 +20,10 @@ export async function handleEvidence(request,env,staff,url){
  if(!input||typeof input.claim!=='string'||!input.claim.trim()||input.claim.length>800||typeof input.sourceUrl!=='string'||input.sourceUrl.length>2048||!['manufacturer','regulatory','peer_reviewed','label'].includes(input.type))return json({error:'Invalid evidence'},400);
  let source;try{source=new URL(input.sourceUrl)}catch{return json({error:'Invalid source'},400);}
  if(source.protocol!=='https:'||source.username||source.password)return json({error:'Invalid source'},400);
+ const comparison=input.comparison===undefined?null:validateComparison(input.comparison);
+ if(input.comparison!==undefined&&!comparison)return json({error:'Invalid comparison'},400);
  const id=crypto.randomUUID();
- const result=await env.DB.prepare("INSERT INTO product_evidence(id,product_id,product_revision,source_url,claim,evidence_type) SELECT ?,id,revision,?,?,? FROM products WHERE id=?").bind(id,source.href,input.claim.trim(),input.type,productId).run();
+ const result=await env.DB.prepare("INSERT INTO product_evidence(id,product_id,product_revision,source_url,claim,evidence_type,comparison_json) SELECT ?,id,revision,?,?,?,? FROM products WHERE id=?").bind(id,source.href,input.claim.trim(),input.type,comparison?JSON.stringify(comparison):null,productId).run();
  if(result.meta.changes!==1)return json({error:'Product not found'},404);
  return json({id,status:'draft'},201);
  }
