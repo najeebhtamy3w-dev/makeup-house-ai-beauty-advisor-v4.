@@ -1,4 +1,10 @@
 import {readResearchJSON} from './research-response.mjs';
+export function publicationFlags(record){
+ const types=Array.isArray(record.pubTypeList?.pubType)?record.pubTypeList.pubType:[];
+ const label=[record.pubType,...types].filter(x=>typeof x==='string').join(' ').toLowerCase();
+ const flagged=/retract|withdraw|expression of concern/.test(label);
+ return {retractionStatus:flagged?'flagged':'not_checked',reviewStatus:flagged?'quarantined':'unreviewed'};
+}
 export async function searchScientificLiterature(query,fetcher=fetch){
  if(typeof query!=='string'||!query.trim()||query.length>180||/[\u0000-\u001f]/.test(query))throw new Error('Invalid query');
  const url=new URL('https://www.ebi.ac.uk/europepmc/webservices/rest/search');
@@ -9,7 +15,7 @@ export async function searchScientificLiterature(query,fetcher=fetch){
  return (data.resultList?.result??[]).slice(0,10).filter(x=>x&&typeof x.title==='string'&&typeof x.id==='string'&&/^[A-Za-z0-9._-]{1,80}$/.test(x.id)&&['MED','PMC'].includes(x.source)).map(x=>({
  id:x.source+':'+x.id,title:x.title.slice(0,500),abstract:typeof x.abstractText==='string'?x.abstractText.slice(0,4000):null,
  sourceUrl:'https://europepmc.org/article/'+x.source+'/'+x.id,year:x.pubYear??null,
- publicationType:x.pubType??null,reviewStatus:'unreviewed',retractionStatus:'not_checked'
+ publicationType:x.pubType??null,...publicationFlags(x)
  }));
 }
 export async function handleResearch(request,env,staff,url,fetcher=fetch){
