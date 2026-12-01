@@ -1,3 +1,4 @@
+import {assessMethodology} from './methodology-review.mjs';
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 async function body(request){
  const reader=request.body?.getReader();if(!reader)return null;
@@ -26,8 +27,10 @@ export async function handleEvidence(request,env,staff,url){
  if(request.method==='PATCH'&&evidenceId){
  const input=await body(request);
  if(!input||!['verified','rejected','retracted'].includes(input.status))return json({error:'Invalid status'},400);
+ const methodology=input.methodology===undefined?null:assessMethodology(input.methodology);
+ if(input.methodology!==undefined&&(!methodology||input.status!=='verified'))return json({error:'Invalid methodology review'},400);
  const result=await env.DB.batch([
- env.DB.prepare("UPDATE product_evidence SET review_status=?,reviewed_by=? WHERE id=? AND product_id=? AND ((review_status='draft' AND ? IN ('verified','rejected')) OR (review_status='verified' AND ?='retracted')) AND (?<>'verified' OR product_revision=(SELECT revision FROM products WHERE id=?))").bind(input.status,staff.id,evidenceId,productId,input.status,input.status,input.status,productId),
+ env.DB.prepare("UPDATE product_evidence SET review_status=?,reviewed_by=?,methodology_json=COALESCE(?,methodology_json) WHERE id=? AND product_id=? AND ((review_status='draft' AND ? IN ('verified','rejected')) OR (review_status='verified' AND ?='retracted')) AND (?<>'verified' OR evidence_type<>'peer_reviewed' OR ? IS NOT NULL) AND (?<>'verified' OR product_revision=(SELECT revision FROM products WHERE id=?))").bind(input.status,staff.id,methodology?JSON.stringify(methodology):null,evidenceId,productId,input.status,input.status,input.status,methodology?JSON.stringify(methodology):null,input.status,productId),
  env.DB.prepare("INSERT INTO audit_events(id,staff_id,action,entity_id) SELECT ?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),staff.id,'evidence_'+input.status,evidenceId)
  ]);
  if(result[0].meta.changes!==1)return json({error:'Review transition denied'},409);
