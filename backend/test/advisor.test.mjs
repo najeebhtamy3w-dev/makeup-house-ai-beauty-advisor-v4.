@@ -38,3 +38,21 @@ test('follow-up receives previous conversation',async()=>{
  assert.equal(context.history[0].body,'يتساقط شعري');
  assert.equal(context.question,'مفاجئ');
 });
+
+test('stored product is revalidated before follow-up inference',async()=>{
+ let checked;
+ const db={prepare(sql){return {bind(...args){return {first:async()=>{if(sql.includes('FROM consultations'))return {id:'c1',product_ids_json:'["p1"]'};checked=args[0];return null;},all:async()=>({results:[]})}}}}};
+ assert.equal((await handleAdvisor(req({question:'هل يناسبني؟',consultationId:'c1'}),{...env,DB:db},staff,noFetch)).status,400);
+ assert.equal(checked,'p1');
+});
+test('explicit empty selection clears inherited context',async()=>{
+ let sent,writes;
+ const db={prepare(sql){return {bind(...args){return {sql,args,first:async()=>({id:'c1',product_ids_json:'["p1"]'}),all:async()=>({results:[]})}}}},batch:async rows=>{writes=rows;return rows.map(()=>({meta:{changes:1}}))}};
+ const response=await handleAdvisor(req({question:'موضوع جديد',consultationId:'c1',productIds:[]}),{...env,DB:db},staff,async(u,o)=>{sent=JSON.parse(o.body);return Response.json({choices:[{finish_reason:'stop',message:{content:'متابعة'}}],usage:{cost:0.0001}})});
+ assert.equal(response.status,200);assert.deepEqual(JSON.parse(sent.messages[1].content).products,[]);
+ assert.equal(writes[0].args[0],'[]');
+});
+test('corrupt stored selection fails closed',async()=>{
+ const db={prepare(){return {bind(){return {first:async()=>({id:'c1',product_ids_json:'null'})}}}}};
+ assert.equal((await handleAdvisor(req({question:'متابعة',consultationId:'c1'}),{...env,DB:db},staff,noFetch)).status,503);
+});
