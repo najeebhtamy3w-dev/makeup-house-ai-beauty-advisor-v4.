@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {runAgentLoop} from '../src/agent-loop.mjs';
+const call={id:'call1',type:'function',function:{name:'search_verified_products',arguments:JSON.stringify({query:'CeraVe'})}};
+const env={OPENROUTER_API_KEY:'synthetic',OPENROUTER_MODEL:'synthetic',DB:{prepare(){return {bind(){return {async all(){return {results:[{id:'p1',name:'CeraVe'}]}}}}}}}};
+const request={instructions:'Synthetic test',input:'Find CeraVe',maxOutputTokens:128};
+function transport(bodies){
+ return async (_,options)=>{
+ bodies.push(JSON.parse(options.body));
+ return new Response(JSON.stringify({usage:{cost:0.00001},choices:[bodies.length===1?{finish_reason:'tool_calls',message:{tool_calls:[call]}}:{finish_reason:'stop',message:{content:'Verified candidate'}}]}));
+ };
+}
+test('agent executes search and sends tool results to second model call',async()=>{
+ const bodies=[];
+ const result=await runAgentLoop(env,request,{authorize:async()=>true,capMicro:100,fetcher:transport(bodies)});
+ assert.equal(result.actualMicro,20);
+ assert.equal(bodies.length,2);
+ assert.equal(bodies[1].messages.at(-1).tool_call_id,'call1');
+ assert.equal(JSON.parse(bodies[1].messages.at(-1).content).candidates[0].id,'p1');
+ assert.equal(result.text,'Verified candidate');
+});
+test('revocation prevents second cloud call',async()=>{
+ const bodies=[];let count=0;
+ await assert.rejects(runAgentLoop(env,request,{authorize:async()=>++count===1,capMicro:100,fetcher:transport(bodies)}),/authorization denied/);
+ assert.equal(bodies.length,1);
+});
