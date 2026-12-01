@@ -1,3 +1,4 @@
+import {discoverGeneralKnowledge} from './general-knowledge.mjs';
 import {rankIngredientContext} from './ingredient-ranking.mjs';
 import {rankScientificEvidence} from './evidence-ranking.mjs';
 import {hybridRecall} from './hybrid-recall.mjs';
@@ -60,7 +61,8 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  let ingredients=await ingredientContext(env.DB,products);
  const analyses=await retrieveAnalyses(env.DB,products,evidence);
  const review=scientificReviewContext({products,evidence,conflicts,ingredients});
- const buildContext=()=>JSON.stringify({question:redactContact(input.question),history:history.map(x=>({...x,body:redactContact(x.body)})),products:verifiedProducts(products).map(({evidence_json,...p})=>p),evidence,analyses,conflicts,ingredients,review,...(recalled.length?{recalledEarlierUserTurns:recalled}:{}),cosmeticProfile:customer.profile});
+ let generalKnowledge=env.AI_GENERAL_KNOWLEDGE_ENABLED==='true'?await discoverGeneralKnowledge(env.DB,redactContact(input.question)):[];
+ const buildContext=()=>JSON.stringify({question:redactContact(input.question),history:history.map(x=>({...x,body:redactContact(x.body)})),products:verifiedProducts(products).map(({evidence_json,...p})=>p),evidence,analyses,conflicts,ingredients,review,generalKnowledge,...(recalled.length?{recalledEarlierUserTurns:recalled}:{}),cosmeticProfile:customer.profile});
  let context=buildContext();
  if(context.length>24000)return json({error:'Context too large'},413);
  const month=new Date().toISOString().slice(0,7),id=crypto.randomUUID();
@@ -84,7 +86,7 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  }
  let embeddingCost=0;
  const authorize=async()=>{if(customerId===null)return true;const latest=await customerContext(env.DB,staff,customerId);return !latest.error&&JSON.stringify(latest.profile)===JSON.stringify(customer.profile);};
- if(env.AI_EMBEDDINGS_ENABLED==='true'&&(olderTurns.length||(env.AI_KNOWLEDGE_HYBRID_ENABLED==='true'&&(evidence.length||ingredients.records.length)))){
+ if(env.AI_EMBEDDINGS_ENABLED==='true'&&(olderTurns.length||(env.AI_KNOWLEDGE_HYBRID_ENABLED==='true'&&(evidence.length||ingredients.records.length||generalKnowledge.length)))){
  const embeddingCap=Number(env.AI_EMBEDDING_RESERVE_MICRO);
  if(!Number.isSafeInteger(embeddingCap)||embeddingCap<=0||embeddingCap>=cap)throw Error('Invalid embedding allocation');
  const embed=async texts=>{
@@ -100,6 +102,9 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  }
  if(env.AI_KNOWLEDGE_HYBRID_ENABLED==='true'&&ingredients.records.length&&embeddingCost<embeddingCap){
  ingredients=await rankIngredientContext(env.DB,redactContact(input.question),ingredients,{model:env.OPENROUTER_EMBEDDING_MODEL,embed});
+ }
+ if(env.AI_KNOWLEDGE_HYBRID_ENABLED==='true'&&generalKnowledge.length&&embeddingCost<embeddingCap){
+ generalKnowledge=await discoverGeneralKnowledge(env.DB,redactContact(input.question),{model:env.OPENROUTER_EMBEDDING_MODEL,embed});
  }
  context=buildContext();if(context.length>24000)throw Error('Context too large');
  }
