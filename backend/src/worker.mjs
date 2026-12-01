@@ -1,3 +1,4 @@
+import {handleProducts} from './products.mjs';
 import {handleEvidence} from './evidence-admin.mjs';
 import {handleStaff} from './staff.mjs';
 import {handleSessions} from './sessions.mjs';
@@ -17,6 +18,7 @@ export default {async fetch(request,env){
  const evidenceResponse=await handleEvidence(request,env,staff,url);if(evidenceResponse)return evidenceResponse;
  if(url.pathname==='/v1/advisor'&&request.method==='POST')return await handleAdvisor(request,env,staff);
  const imageResponse=await handleImages(request,env,staff,url);if(imageResponse)return imageResponse;
+ const productResponse=await handleProducts(request,env,staff,url);if(productResponse)return productResponse;
  if(url.pathname==='/v1/products'&&request.method==='GET'){
  const q=(url.searchParams.get('q')??'').trim();
  if(!q||q.length>120)return json({error:'Invalid query'},400);
