@@ -1,7 +1,7 @@
 import {redactContact} from './privacy.mjs';
 import {generateRouter} from './openrouter.mjs';
 import {semanticTools,executeSemanticTool} from './semantic-tools.mjs';
-export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserveMicro=Math.floor(capMicro/2),fetcher=fetch,maxCalls=2}){
+export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserveMicro=Math.floor(capMicro/2),fetcher=fetch,maxCalls=2,scope={}}){
  if(typeof authorize!=='function'||!Number.isSafeInteger(capMicro)||capMicro<=0)throw new Error('Invalid agent authorization');
  if(!Number.isSafeInteger(perCallReserveMicro)||perCallReserveMicro<=0||perCallReserveMicro>capMicro)throw new Error('Invalid call reserve');
  if(!Number.isSafeInteger(maxCalls)||maxCalls<1||maxCalls>4)throw new Error('Invalid stage limit');
@@ -28,7 +28,7 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
    if(signatures.has(signature))throw new Error('Repeated tool call');
    signatures.add(signature);ids.add(call.id);
   }
-  const results=await Promise.all(result.toolCalls.map(async call=>({role:'tool',tool_call_id:call.id,content:JSON.stringify(await executeSemanticTool(env.DB,call))})));
+  const results=await Promise.all(result.toolCalls.map(async call=>({role:'tool',tool_call_id:call.id,content:JSON.stringify(await executeSemanticTool(env.DB,call,scope))})));
   for(const entry of results){if(entry.content.length>3500||redactContact(entry.content)!==entry.content)throw new Error('Unsafe tool result');}
   transcript.push({role:'assistant',content:null,tool_calls:result.toolCalls},...results);
  }
