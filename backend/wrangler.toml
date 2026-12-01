@@ -26,6 +26,11 @@ bucket_name = "mh-beauty-v4-images"
 [previews.vars]
 AI_ENABLED = "false"
 AI_PROVIDER = "openrouter"
+OPENROUTER_MODEL = "openai/gpt-4.1-mini"
+AI_REQUEST_RESERVE_MICRO = "20000"
+AI_AGENT_TOOLS_ENABLED = "true"
+AI_CONVERSATION_RECALL_ENABLED = "true"
+AI_GENERAL_KNOWLEDGE_ENABLED = "true"
 
 [[previews.d1_databases]]
 binding = "DB"
