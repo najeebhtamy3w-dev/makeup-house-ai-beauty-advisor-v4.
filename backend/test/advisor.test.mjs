@@ -63,3 +63,16 @@ test('invalid upstream output is settled but never persisted',async()=>{
  const res=await handleAdvisor(req({question:'skin'}),{...env,DB:db},staff,async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'unstructured'}}],usage:{cost:0.0001}}));
  assert.equal(res.status,502);assert.equal(batches,2);
 });
+
+test('linked customer without cloud consent never reaches provider or budget',async()=>{
+ let calls=0;
+ const db={prepare(sql){assert.match(sql,/FROM customers/);return {bind(){return {first:async()=>({cloud_ai_consent:0})}}}},batch:async()=>{assert.fail('unexpected budget reservation')}};
+ const response=await handleAdvisor(req({question:'skin',customerId:'c1'}),{...env,DB:db},{id:'s1',role:'manager'},async()=>{calls++;});
+ assert.equal(response.status,403);assert.equal(calls,0);
+});
+test('revocation before dispatch releases reservation and prevents provider call',async()=>{
+ let reads=0,calls=0;const batches=[];
+ const db={prepare(sql){return {bind(...args){return {sql,args,first:async()=>({cloud_ai_consent:++reads===1?1:0,cosmetic_profile_json:'{}'})}}}},batch:async rows=>{batches.push(rows);return rows.map(()=>({meta:{changes:1}}))}};
+ const response=await handleAdvisor(req({question:'skin',customerId:'c1'}),{...env,DB:db},{id:'s1',role:'manager'},async()=>{calls++;});
+ assert.equal(response.status,403);assert.equal(calls,0);assert.equal(reads,2);assert.equal(batches.length,2);assert.match(batches[1][0].sql,/reserved=reserved-/);assert.match(batches[1][1].sql,/actual_micro=0/);
+});
