@@ -3,7 +3,7 @@ export async function generateRouter(env,{instructions,input,maxOutputTokens,too
  if(!env.OPENROUTER_API_KEY||!env.OPENROUTER_MODEL)throw new Error('Router not configured');
  if(!Number.isInteger(maxOutputTokens)||maxOutputTokens<1||maxOutputTokens>2048)throw new Error('Invalid output limit');
  if(typeof instructions!=='string'||typeof input!=='string'||input.length>24000)throw new Error('Invalid input');
- if(!Array.isArray(toolMessages)||toolMessages.length>4||JSON.stringify(toolMessages).length>12000)throw new Error('Invalid tool transcript');
+ if(!Array.isArray(toolMessages)||toolMessages.length>12||JSON.stringify(toolMessages).length>12000)throw new Error('Invalid tool transcript');
  const response=await fetcher('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+env.OPENROUTER_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({model:env.OPENROUTER_MODEL,messages:[{role:'system',content:instructions},{role:'user',content:input},...toolMessages],max_tokens:maxOutputTokens,...(tools?.length?{tools,tool_choice:toolChoice}:{}),provider:{data_collection:'deny',allow_fallbacks:false}}),signal:AbortSignal.timeout(45000)});
  if(!response.ok)throw new Error('Router upstream failure '+response.status);
  const data=await response.json();
