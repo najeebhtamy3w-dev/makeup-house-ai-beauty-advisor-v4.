@@ -12,7 +12,7 @@ export function scientificReviewContext({products=[],evidence=[],conflicts=[],in
 export function applyScientificReview(validated,review){
  const blocked=new Set(review.conflictingIds);
  const claims=validated.claims.filter(c=>!c.evidenceIds.some(id=>blocked.has(id)));
- const limitations=[...validated.limitations];
+ const limitations=[...new Set(validated.limitations)];
  if(blocked.size)limitations.unshift('توجد أدلة علمية متعارضة ضمن البيانات المتاحة؛ لا يمكن اعتماد نتيجة قطعية بشأنها.');
- return {...validated,claims,limitations};
+ return {...validated,claims,limitations:[...new Set(limitations)].slice(0,8)};
 }
