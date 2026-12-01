@@ -4,5 +4,12 @@ compatibility_date = "2026-11-30"
 workers_dev = true
 preview_urls = false
 
-# Staging bootstrap only. Add actual D1 and R2 bindings before functional acceptance.
+# Existing D1 resource; preserve binding across deployments.
+[[d1_databases]]
+binding = "DB"
+database_name = "mh-beauty-v4-db"
+database_id = "562d2bf8-df4f-4a4f-aeb7-e945380b974d"
+migrations_dir = "migrations"
+
+# R2 integration pending implementation and verification.
 # No AI secrets or customer data in source control.
