@@ -1,3 +1,4 @@
+import {handleBootstrap} from './bootstrap.mjs';
 import {handleCustomers} from './customers.mjs';
 import {handleProductImport} from './product-import.mjs';
 import {handleIngredientImport} from './ingredient-import.mjs';
@@ -20,6 +21,7 @@ export default {async fetch(request,env){
  try{
  const url=new URL(request.url);
  if(url.pathname==='/health'&&request.method==='GET')return json({status:'ok',version:'4.0-dev'});
+ const bootstrap=await handleBootstrap(request,env,url);if(bootstrap)return bootstrap;
  const staff=await authenticate(request,env.DB);
  if(!staff)return json({error:'Unauthorized'},401);
  if(url.pathname==='/v1/runtime/storage'&&request.method==='GET'){
