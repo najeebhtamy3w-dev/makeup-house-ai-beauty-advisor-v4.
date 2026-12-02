@@ -1,3 +1,4 @@
+import {localAvailability,inventoryTool,inventoryResultSafe} from './inventory.mjs';
 import {compareScientificProducts} from './product-comparison.mjs';
 import {discoverGeneralKnowledge} from './general-knowledge.mjs';
 import {redactContact} from './privacy.mjs';
@@ -10,11 +11,20 @@ semanticTools.push({type:'function',function:{name:'check_ingredient_interaction
 semanticTools.push({type:'function',function:{name:'review_selected_product_evidence',description:'Evidence specialist: retrieve reviewed evidence for an explicitly selected product only. Respect evidence scope and methodology.',parameters:{type:'object',properties:{productId:{type:'string'}},required:['productId'],additionalProperties:false}}});
 semanticTools.push({type:'function',function:{name:'search_general_knowledge',description:'Global knowledge specialist: discover reviewed background ingredient facts. Never treat candidates as product identities or safety evidence.',parameters:{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false}}});
 semanticTools.push({type:'function',function:{name:'compare_selected_products',description:'Compare recorded ingredients and authorized evidence metadata for selected verified products. Identify gaps in efficacy and individual suitability; never infer a winner.',parameters:{type:'object',properties:{productIds:{type:'array',items:{type:'string'},minItems:2,maxItems:5}},required:['productIds'],additionalProperties:false}}});
+semanticTools.push(inventoryTool);
+export function availableSemanticTools(env){return semanticTools.filter(tool=>tool.function.name!=='check_local_availability'||env.AI_INVENTORY_TOOLS_ENABLED==='true');}
 export async function executeSemanticTool(db,call,scope={}){
  if(!semanticTools.some(t=>t.function.name===call?.function?.name))throw new Error('Unknown tool');
  const raw=call.function.arguments;
  if(typeof raw!=='string'||raw.length>1000)throw new Error('Invalid tool arguments');
  const args=JSON.parse(raw);
+ if(call.function.name==='check_local_availability'){
+ if(scope.inventoryEnabled!==true||!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).length!==1||typeof args.productId!=='string')throw Error('Invalid inventory scope');
+ const selected=scope.products?.find(p=>p.id===args.productId);if(!selected)throw Error('Product not selected');
+ const result=await localAvailability(db,args.productId);
+ if(!inventoryResultSafe(result)||result.productRevision!==selected.revision)throw Error('Inventory context unavailable or changed');
+ return result;
+ }
  if(call.function.name==='compare_selected_products'){
  if(!args||Object.keys(args).length!==1||!Array.isArray(scope.products))throw Error('Invalid comparison scope');
  return compareScientificProducts(db,scope.products,args.productIds,scope.evidenceIds??[]);

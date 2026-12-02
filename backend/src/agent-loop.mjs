@@ -1,10 +1,12 @@
+import {inventoryResultSafe} from './inventory.mjs';
 import {redactContact} from './privacy.mjs';
 import {generateRouter} from './openrouter.mjs';
-import {semanticTools,executeSemanticTool} from './semantic-tools.mjs';
+import {availableSemanticTools,executeSemanticTool} from './semantic-tools.mjs';
 export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserveMicro=Math.floor(capMicro/2),fetcher=fetch,maxCalls=2,scope={}}){
  if(typeof authorize!=='function'||!Number.isSafeInteger(capMicro)||capMicro<=0)throw new Error('Invalid agent authorization');
  if(!Number.isSafeInteger(perCallReserveMicro)||perCallReserveMicro<=0||perCallReserveMicro>capMicro)throw new Error('Invalid call reserve');
  if(!Number.isSafeInteger(maxCalls)||maxCalls<1||maxCalls>4)throw new Error('Invalid stage limit');
+ const tools=availableSemanticTools(env),toolScope={...scope,inventoryEnabled:env.AI_INVENTORY_TOOLS_ENABLED==='true'},availability=new Map();
  let spent=0;
  async function invoke(extra){
   if(capMicro-spent<perCallReserveMicro)throw new Error('Insufficient remaining agent budget');
@@ -19,17 +21,26 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
  const ids=new Set(), signatures=new Set(), transcript=[];
  for(let stage=0;stage<maxCalls;stage++){
   const final=stage===maxCalls-1;
-  const result=await invoke({tools:semanticTools,toolChoice:final?'none':'auto',toolMessages:transcript});
-  if(!result.toolCalls)return {...result,actualMicro:spent};
+  const result=await invoke({tools,toolChoice:final?'none':'auto',toolMessages:transcript});
+  if(!result.toolCalls)return {...result,actualMicro:spent,availability:[...availability.values()]};
   if(final)throw new Error('Agent stage limit');
   for(const call of result.toolCalls){
+   if(!tools.some(t=>t.function.name===call.function?.name))throw Error('Tool not authorized');
    if(typeof call.id!=='string'||!call.id||call.id.length>128||ids.has(call.id)||call.type!=='function')throw new Error('Invalid tool call');
    const signature=JSON.stringify([call.function?.name,JSON.parse(call.function?.arguments)]);
    if(signatures.has(signature))throw new Error('Repeated tool call');
    signatures.add(signature);ids.add(call.id);
   }
-  const results=await Promise.all(result.toolCalls.map(async call=>({role:'tool',tool_call_id:call.id,content:JSON.stringify(await executeSemanticTool(env.DB,call,scope))})));
-  for(const entry of results){if(entry.content.length>3500||redactContact(entry.content)!==entry.content)throw new Error('Unsafe tool result');}
+  const results=await Promise.all(result.toolCalls.map(async call=>{
+   if(!await authorize({spentMicro:spent,remainingMicro:capMicro-spent}))throw Error('Agent authorization denied');
+   const output=await executeSemanticTool(env.DB,call,toolScope),content=JSON.stringify(output);
+   if(content.length>3500)throw Error('Unsafe tool result');
+   if(call.function.name==='check_local_availability'){
+    if(!inventoryResultSafe(output))throw Error('Unsafe inventory result');
+    availability.set(output.productId,output);
+   }else if(redactContact(content)!==content)throw Error('Unsafe tool result');
+   return {role:'tool',tool_call_id:call.id,content};
+  }));
   transcript.push({role:'assistant',content:null,tool_calls:result.toolCalls},...results);
  }
  throw new Error('Agent stage limit');
