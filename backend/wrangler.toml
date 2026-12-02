@@ -1,6 +1,7 @@
 name = "makeup-house-ai-beauty-advisor-v4"
 main = "src/worker.mjs"
 compatibility_date = "2026-11-30"
+compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 preview_urls = false
 
@@ -37,3 +38,6 @@ binding = "DB"
 database_name = "mh-beauty-v4-test-db"
 database_id = "e440936e-79f2-4656-9f1e-1465f504d1b8"
 migrations_dir = "migrations"
+
+[build]
+command = "node scripts/preview-build.mjs"

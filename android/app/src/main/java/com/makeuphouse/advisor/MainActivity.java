@@ -15,31 +15,107 @@ import org.json.*;
 public final class MainActivity extends Activity {
  private static final String BASE="https://integration-r2-private-images-makeup-house-ai-beauty-advisor-v4.najeeb-htamy3w.workers.dev";
  private final ExecutorService io=Executors.newSingleThreadExecutor();
- private AdvisorApi api; private SessionStore sessions; private InventoryScreen inventory; private OutboxScreen outbox; private RoutinesScreen routines;
+ private volatile AdvisorApi api; private volatile SessionState sessionState; private volatile boolean sessionPersistenceFailed; private AuthScreen auth; private SessionStore sessions; private InventoryScreen inventory; private OutboxScreen outbox; private RoutinesScreen routines;
  private String role="",consultation,pendingSavedToken; private int generation=0; private boolean busy=false;
- private LinearLayout content,loginPanel; private TextView status; private EditText token; private Button login;
+ private LinearLayout content; private TextView status;
  private Spinner navigation; private ScrollView scroll;
  private final ConversationSelection selectedProducts=new ConversationSelection();
  private final ArrayList<String> messages=new ArrayList<>();
  private interface Work {JSONObject run(AdvisorApi client)throws Exception;}
  private interface Done {void accept(JSONObject result)throws Exception;}
  @Override public void onCreate(Bundle state){super.onCreate(state);getWindow().setFlags(8192,8192);setContentView(R.layout.activity_main);
-  content=findViewById(R.id.content);status=findViewById(R.id.status);token=findViewById(R.id.token);login=findViewById(R.id.login);loginPanel=findViewById(R.id.login_panel);navigation=findViewById(R.id.navigation);scroll=findViewById(R.id.scroll);sessions=new SessionStore(this);inventory=new InventoryScreen(this,content,status,new InventoryScreen.Host(){public void request(String method,String path,JSONObject body,InventoryScreen.Result result){task(client->client.request(method,path,body),response->result.accept(response));}public boolean busy(){return MainActivity.this.busy;}public boolean manager(){return role.equals("manager");}});
+  content=findViewById(R.id.content);status=findViewById(R.id.status);navigation=findViewById(R.id.navigation);scroll=findViewById(R.id.scroll);sessions=new SessionStore(this);inventory=new InventoryScreen(this,content,status,new InventoryScreen.Host(){public void request(String method,String path,JSONObject body,InventoryScreen.Result result){task(client->client.request(method,path,body),response->result.accept(response));}public boolean busy(){return MainActivity.this.busy;}public boolean manager(){return role.equals("manager");}});
   outbox=new OutboxScreen(this,content,status,new OutboxScreen.Host(){public void request(String method,String path,JSONObject body,OutboxScreen.Result result){task(client->client.request(method,path,body),response->result.accept(response));}public boolean busy(){return MainActivity.this.busy;}});
   routines=new RoutinesScreen(this,content,status,new RoutinesScreen.Host(){public void request(String method,String path,JSONObject body,RoutinesScreen.Result result){task(client->client.request(method,path,body),response->result.accept(response));}public boolean busy(){return MainActivity.this.busy;}public java.util.List<String> selectedProducts(){return selectedProducts.ids();}});
-  login.setOnClickListener(v->{String entered=token.getText().toString().trim();connect(entered.isEmpty()&&pendingSavedToken!=null?pendingSavedToken:entered);});
+  auth=new AuthScreen(this,content,status,new AuthScreen.Host(){
+   public void request(String path,String setupToken,JSONObject body,AuthScreen.Result result){authRequest(path,setupToken,body,result);}
+   public void authenticated(JSONObject response)throws Exception{acceptAuthentication(response);}
+   public boolean busy(){return MainActivity.this.busy;}
+   public boolean hasStoredSession(){return pendingSavedToken!=null;}
+   public void retryStoredSession(){restoreSession();}
+  });
   navigation.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){} public void onItemSelected(AdapterView<?> p,View v,int position,long id){if(api!=null)show(position);}});
-  io.execute(()->{try{String saved=sessions.load();if(saved!=null)runOnUiThread(()->{if(!isDestroyed()&&!isFinishing()){pendingSavedToken=saved;connect(saved);}});}catch(Exception e){sessions.clear();runOnUiThread(()->status.setText("انتهت صلاحية البيانات المحفوظة؛ سجّل الدخول مجددًا"));}});
+  auth.showLogin();busy=true;status.setText("جارٍ استعادة الجلسة الآمنة…");
+  io.execute(()->{try{final SessionStore.Record stored=loadSessionForRestore();runOnUiThread(()->{if(!alive())return;busy=false;if(stored!=null){pendingSavedToken=stored.token;restoreSession();}else auth.checkStatus(false);});}catch(Exception e){runOnUiThread(()->{if(!alive())return;busy=false;auth.showLogin();status.setText("تعذر قراءة الجلسة المحفوظة؛ سجّل الدخول بكلمة المرور");});}});
  }
- private void connect(String value){if(isDestroyed()||isFinishing()||io.isShutdown()||busy)return;busy=true;login.setEnabled(false);status.setText("جارٍ التحقق من الجلسة…");
-  io.execute(()->{try{AdvisorApi candidate=new AdvisorApi(BASE,value);JSONObject s=candidate.session();if(!s.optString("role").matches("manager|employee"))throw new IllegalStateException("Invalid staff role");sessions.save(value);runOnUiThread(()->{if(isDestroyed())return;generation++;pendingSavedToken=null;api=candidate;role=s.optString("role");busy=false;token.setText("");login.setEnabled(true);loginPanel.setVisibility(View.GONE);navigation.setVisibility(View.VISIBLE);
-   String[] sections=role.equals("manager")?new String[]{"المستشار الذكي","المنتجات","المحادثات","العملاء","الموظفون","المتابعات وWhatsApp","الإعدادات"}:new String[]{"المستشار الذكي","المنتجات","المحادثات","الإعدادات"};
-   navigation.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,sections));status.setText("متصل — "+(role.equals("manager")?"مدير":"موظف"));show(0);});
-  }catch(Exception e){boolean invalid=e instanceof IllegalArgumentException||(e instanceof AdvisorApi.ApiException&&((AdvisorApi.ApiException)e).status==401);if(invalid)sessions.clear();runOnUiThread(()->{if(isDestroyed())return;if(invalid)pendingSavedToken=null;busy=false;login.setEnabled(true);status.setText(invalid?"رمز الجلسة غير صالح؛ سجّل الدخول مجددًا":"تعذر الاتصال؛ اضغط تسجيل الدخول لإعادة المحاولة");});}});
+ private static final class AccountChangedException extends java.io.IOException {}
+ private SessionStore.Record loadSessionForRestore()throws Exception{synchronized(SessionStore.LOCK){try{SessionStore.Record record=sessions.load();if(record!=null&&record.expiresAt>0&&record.expiresAt<=System.currentTimeMillis()){sessions.clearIfToken(record.token);return null;}return record;}catch(Exception e){sessions.clear();throw e;}}}
+ private boolean alive(){return !isDestroyed()&&!isFinishing()&&!io.isShutdown();}
+ private SessionState readSession(JSONObject response)throws Exception{
+  JSONObject staff=response.getJSONObject("staff");
+  return new SessionState(response.getString("token"),response.getLong("expiresAt"),staff.getString("role"),staff.getString("username"),staff.getString("id"),System.currentTimeMillis());
+ }
+ private void persistSession(SessionState state){
+  try{sessions.save(state.token,state.expiresAt);sessionPersistenceFailed=false;}
+  catch(Exception e){sessions.clear();sessionPersistenceFailed=true;}
+ }
+ private void installSession(SessionState state){sessionState=state;api=new AdvisorApi(BASE,state.token);role=state.role;pendingSavedToken=null;}
+ private SessionState refreshStoredSession(AdvisorApi candidate,boolean force)throws Exception{
+  synchronized(SessionStore.LOCK){
+   if(!alive())throw new java.io.InterruptedIOException("Activity closed");
+   SessionStore.Record stored=sessions.load();SessionState state=sessionState;
+   if(stored==null&&!sessionPersistenceFailed)throw new AdvisorApi.ApiException(401);
+   AdvisorApi active=stored==null?candidate:new AdvisorApi(BASE,stored.token);
+   if(stored!=null&&stored.expiresAt>0&&stored.expiresAt<=System.currentTimeMillis()){sessions.clearIfToken(stored.token);throw new AdvisorApi.ApiException(401);}
+   boolean changed=stored!=null&&(state==null||!stored.token.equals(state.token));
+   if(!force&&!changed&&state!=null&&!state.needsRefresh(System.currentTimeMillis()))return state;
+   try{JSONObject response=active.refresh();SessionState refreshed=readSession(response);persistSession(refreshed);if(state!=null&&!state.staffId.equals(refreshed.staffId))throw new AccountChangedException();return refreshed;}
+   catch(AdvisorApi.ApiException e){if(e.status==401)sessions.clearIfToken(active.sessionToken());throw e;}
+  }
+ }
+ private AdvisorApi freshSession(AdvisorApi candidate)throws Exception{
+  SessionState refreshed=refreshStoredSession(candidate,false);installSession(refreshed);return api;
+ }
+ private void restoreSession(){
+  if(!alive()||busy||pendingSavedToken==null)return;
+  String saved=pendingSavedToken;int current=generation;busy=true;status.setText("جارٍ التحقق من الجلسة المحفوظة…");
+  io.execute(()->{try{SessionState state=refreshStoredSession(new AdvisorApi(BASE,saved),true);runOnUiThread(()->{if(!alive()||current!=generation)return;busy=false;installSession(state);connectedScreen();});}
+  catch(Exception e){boolean invalid=e instanceof AdvisorApi.ApiException&&((AdvisorApi.ApiException)e).status==401;runOnUiThread(()->{if(!alive()||current!=generation)return;busy=false;if(invalid)pendingSavedToken=null;auth.showLogin();status.setText(invalid?"انتهت الجلسة؛ أدخل اسم المستخدم وكلمة المرور":authenticationError(e,"/v1/auth/refresh"));});}});
+ }
+ private void authRequest(String path,String setupToken,JSONObject body,AuthScreen.Result done){
+  if(!alive()||busy)return;
+  boolean staffCredentials=path.matches("/v1/staff/[A-Za-z0-9_-]{1,80}/credentials");boolean protectedRoute=path.equals("/v1/auth/change-password")||staffCredentials;if(protectedRoute&&api==null){auth.showLogin();return;}
+  int current=generation;AdvisorApi candidate=api;busy=true;navigation.setEnabled(false);status.setText("جارٍ التحقق الآمن…");
+  io.execute(()->{try{
+   final JSONObject result;final SessionState state;
+   synchronized(SessionStore.LOCK){
+    if(!alive())throw new java.io.InterruptedIOException("Activity closed");
+    result=protectedRoute?freshSession(candidate).request(path,body):AdvisorApi.authenticate(BASE,path,body,setupToken);
+    state=path.equals("/v1/auth/status")||staffCredentials?null:readSession(result);
+    if(state!=null){if(!path.endsWith("login")&&!result.has("recoveryCode"))throw new IllegalStateException("Missing recovery response");if(result.has("recoveryCode")&&!AuthInput.recoveryCode(result.getString("recoveryCode")))throw new IllegalStateException("Invalid recovery response");persistSession(state);}
+   }
+   runOnUiThread(()->{if(!alive()||current!=generation)return;busy=false;navigation.setEnabled(true);if(state!=null)installSession(state);try{done.accept(result);}catch(Exception e){status.setText("استجابة تسجيل الدخول غير صالحة؛ لم تُعرض بيانات سرية");}});
+  }catch(Exception e){runOnUiThread(()->{if(!alive()||current!=generation)return;busy=false;navigation.setEnabled(true);if(e instanceof AccountChangedException){clearSession();status.setText("تغيّر الحساب في الجهاز؛ سجّل الدخول مجددًا");}else status.setText(authenticationError(e,path));});}});
+ }
+ private String authenticationError(Exception e,String path){
+  if(e instanceof AdvisorApi.ApiException){int code=((AdvisorApi.ApiException)e).status;
+   if(code==400)return "بيانات الدخول غير صالحة؛ تحقق من الحقول ومتطلبات كلمة المرور";
+   if(code==401){if(path.endsWith("recover"))return "تعذر التحقق من اسم المستخدم أو رمز الاستعادة";if(path.endsWith("setup"))return "سر تهيئة المدير غير صالح أو لم يعد مسموحًا";if(path.endsWith("credentials"))return "كلمة مرور المدير غير صحيحة أو انتهت الجلسة";if(path.endsWith("change-password"))return "كلمة المرور الحالية غير صحيحة أو انتهت الجلسة";return "اسم المستخدم أو كلمة المرور غير صحيحة أو انتهت الجلسة";}
+   if(code==409)return "تغيّرت حالة الحساب أو اكتملت التهيئة؛ تحقق من الجاهزية ثم سجّل الدخول";
+   if(code==429)return "محاولات كثيرة؛ انتظر قبل إعادة المحاولة";
+   if(code==503)return "خدمة بيانات الدخول غير جاهزة في الخادم؛ يلزم استكمال إعدادها أو ترحيل قاعدة البيانات";
+   if(code==403)return "لا تسمح صلاحيتك بهذه العملية";
+   if(code==404)return path.endsWith("credentials")?"حساب الموظف غير متاح":"مسار تسجيل الدخول غير متاح في نسخة الخادم الحالية";
+   return "تعذر إتمام التحقق الآمن ("+code+")";
+  }
+  if(e instanceof IllegalArgumentException||e instanceof JSONException)return "استجابة أو بيانات الدخول غير صالحة؛ تحقق من نسخة التطبيق والخادم";
+  return "تعذر الاتصال بخدمة الدخول؛ تحقق من الإنترنت وأعد المحاولة. الجلسة المحفوظة لم تُحذف";
+ }
+ private void acceptAuthentication(JSONObject response)throws Exception{
+  generation++;consultation=null;messages.clear();selectedProducts.reset();
+  if(response.has("recoveryCode")){navigation.setVisibility(View.GONE);content.removeAllViews();text("اكتمل تأمين الحساب. احفظ رمز الاستعادة للمتابعة.");auth.showRecoveryCode(response.getString("recoveryCode"),this::connectedScreen);}
+  else connectedScreen();
+ }
+ private void connectedScreen(){
+  if(!alive()||api==null)return;
+  navigation.setVisibility(View.VISIBLE);navigation.setEnabled(true);
+  String[] sections=role.equals("manager")?new String[]{"المستشار الذكي","المنتجات","المحادثات","العملاء","الموظفون","المتابعات وWhatsApp","الإعدادات"}:new String[]{"المستشار الذكي","المنتجات","المحادثات","الإعدادات"};
+  navigation.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,sections));
+  status.setText(sessionPersistenceFailed?"متصل؛ تعذر حفظ الجلسة في الجهاز. ستحتاج لتسجيل الدخول عند إعادة فتح التطبيق":"متصل — "+(role.equals("manager")?"مدير":"موظف"));show(0);
  }
  private void task(Work work,Done done){if(isDestroyed()||isFinishing()||io.isShutdown()||busy||api==null)return;busy=true;navigation.setEnabled(false);int current=generation;AdvisorApi client=api;status.setText("جارٍ الاتصال…");
-  io.execute(()->{try{JSONObject result=work.run(client);runOnUiThread(()->{if(isDestroyed()||current!=generation)return;busy=false;navigation.setEnabled(true);status.setText("متصل");try{done.accept(result);}catch(Exception e){status.setText("تعذر قراءة استجابة الخادم");}});
-  }catch(Exception e){runOnUiThread(()->{if(isDestroyed()||current!=generation)return;busy=false;navigation.setEnabled(true);if(e instanceof AdvisorApi.ApiException&&((AdvisorApi.ApiException)e).status==401){clearSession();status.setText("انتهت الجلسة؛ سجّل الدخول مجددًا");}else{status.setText(error(e));}});}});
+  io.execute(()->{AdvisorApi active=client;try{active=freshSession(client);JSONObject result=work.run(active);runOnUiThread(()->{if(isDestroyed()||current!=generation)return;busy=false;navigation.setEnabled(true);status.setText("متصل");try{done.accept(result);}catch(Exception e){status.setText("تعذر قراءة استجابة الخادم");}});
+  }catch(Exception e){if(e instanceof AdvisorApi.ApiException&&((AdvisorApi.ApiException)e).status==401)sessions.clearIfToken(active.sessionToken());runOnUiThread(()->{if(isDestroyed()||current!=generation)return;busy=false;navigation.setEnabled(true);if(e instanceof AccountChangedException){clearSession();status.setText("تغيّر الحساب في الجهاز؛ أُغلق سياق الحساب السابق. سجّل الدخول مجددًا");}else if(e instanceof AdvisorApi.ApiException&&((AdvisorApi.ApiException)e).status==401){clearSession();status.setText("انتهت الجلسة؛ سجّل الدخول مجددًا");}else{status.setText(error(e));}});}});
  }
  private String error(Exception e){if(e instanceof AdvisorApi.ApiException){int s=((AdvisorApi.ApiException)e).status;if(s==400)return "بيانات غير صالحة؛ تحقق من الحقول";if(s==409)return "تغيّر السجل أو تعارض الحفظ؛ أعد تحميله قبل التعديل";if(s==403)return "الصلاحية أو موافقة العميل لا تسمح بهذه العملية";if(s==422)return "حُجب حفظ الروتين؛ تحقق من الحساسية وهوية المنتجات وإصداراتها";if(s==429)return "حد الاستخدام أو ميزانية الذكاء غير متاحة";if(s==503)return "الخدمة غير جاهزة؛ راجع إعدادات الخادم";if(s==404)return "السجل غير متاح أو لم تعد لديك صلاحية عرضه";return "تعذر إتمام الطلب ("+s+")";}return "تعذر الاتصال؛ تحقق من الإنترنت ثم أعد المحاولة";}
  private TextView text(String value){TextView view=new TextView(this);view.setText(value);view.setTextSize(16);view.setTextColor(0xff30272a);view.setPadding(8,8,8,8);view.setTextIsSelectable(true);view.setSaveEnabled(false);content.addView(view);return view;}
@@ -61,8 +137,8 @@ public final class MainActivity extends Activity {
    boolean customer=!c.isNull("customer_id");JSONArray rows=result.getJSONArray("messages");for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);String body=row.getString("body");if(row.getString("role").equals("assistant")){try{body=render(new JSONObject(body));}catch(JSONException ignored){body="تعذر قراءة الرسالة المحفوظة";}}String message=(row.getString("role").equals("user")?"أنت: ":"المستشار: ")+body;if(customer)text(message);else messages.add(message);}if(!customer){navigation.setSelection(0);chat();}if(!result.isNull("nextCursor"))status.setText("تُعرض آخر 100 رسالة؛ قد توجد رسائل أقدم");});}
  private void customers(){text("البحث عن العميل برقم الهاتف الكامل");EditText phone=input("رقم الهاتف");phone.setInputType(InputType.TYPE_CLASS_PHONE);button("بحث",()->task(client->client.request("/v1/customers?phone="+encode(phone.getText().toString().trim()),null),result->{JSONArray rows=result.getJSONArray("customers");for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);String id=row.getString("id");button(row.getString("name"),()->customer(id));}if(rows.length()==0)text("لا يوجد عميل مطابق");}));}
  private void customer(String id){task(client->client.request("/v1/customers/"+encode(id),null),result->{content.removeAllViews();JSONObject c=result.getJSONObject("customer");text(c.optString("name"));text("الهاتف: "+c.optString("phone"));text("الملف التجميلي: "+c.optString("cosmetic_profile_json"));button("مسودات روتين العميل",()->routines.show(id,null));if(c.optInt("contact_consent")==1)button("إعداد متابعة وWhatsApp",()->outbox.create(id,c.optString("name"),c.optString("phone")));boolean granted=c.optInt("cloud_ai_consent")==1;text("الموافقة المستقلة للذكاء السحابي: "+(granted?"ممنوحة":"غير ممنوحة"));button(granted?"سحب الموافقة السحابية":"تسجيل موافقة العميل السحابية",()->new AlertDialog.Builder(this).setTitle("موافقة العميل المستقلة").setMessage(granted?"سيُمنع استخدام بيانات العميل في الاستدلال السحابي واسترجاع المحادثات المرتبطة به.":"سجّل الموافقة فقط بعد موافقة العميل الصريحة على معالجة بياناته التجميلية لدى مزود الذكاء السحابي. موافقة التواصل منفصلة.").setNegativeButton("إلغاء",null).setPositiveButton("تأكيد",(d,w)->task(client->client.request("PUT","/v1/customers/"+encode(id)+"/cloud-ai-consent",new JSONObject().put("granted",!granted)),r->customer(id))).show());});}
- private void staff(){task(client->client.request("/v1/staff",null),result->{content.removeAllViews();text("الموظفون والصلاحيات");JSONArray rows=result.getJSONArray("staff");for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);String id=row.getString("id");text(id+" — "+row.optString("role")+" — "+(row.optInt("active")==1?"نشط":"معطل"));}button("إضافة موظف",()->new AlertDialog.Builder(this).setMessage("إضافة حساب موظف جديد؟").setNegativeButton("إلغاء",null).setPositiveButton("إضافة",(d,w)->task(client->client.request("/v1/staff",new JSONObject()),r->staff())).show());});}
- private void settings(){text("بيئة الاختبار الخاصة\n"+BASE);text("الذكاء سحابي ويتطلب الإنترنت. هذه النسخة لا تحفظ ملفات العملاء أو المحادثات دون اتصال.");if(role.equals("manager"))button("حالة اتصال الذكاء",()->task(client->client.request("/v1/runtime/ai",null),result->text(result.toString(2))));if(role.equals("manager"))button("ميزانية الذكاء وحد المزود",()->task(client->client.request("/v1/runtime/ai-budget",null),result->text(result.toString(2))));button("تسجيل الخروج وإلغاء الجلسة",()->task(client->client.request("DELETE","/v1/session",null),result->{clearSession();status.setText("تم إلغاء الجلسة وتسجيل الخروج");}));}
- private void clearSession(){generation++;pendingSavedToken=null;sessions.clear();api=null;role="";consultation=null;messages.clear();selectedProducts.reset();content.removeAllViews();navigation.setVisibility(View.GONE);loginPanel.setVisibility(View.VISIBLE);token.setText("");}
+ private void staff(){task(client->client.request("/v1/staff",null),result->{content.removeAllViews();text("الموظفون والصلاحيات");JSONArray rows=result.getJSONArray("staff");for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);String id=row.getString("id");text(id+" — "+row.optString("role")+" — "+(row.optInt("active")==1?"نشط":"معطل"));if(row.optString("role").equals("employee")&&row.optInt("active")==1)button("تعيين بيانات دخول الموظف",()->auth.showStaffCredentials(id));}button("إضافة موظف",()->new AlertDialog.Builder(this).setMessage("إضافة حساب موظف جديد؟").setNegativeButton("إلغاء",null).setPositiveButton("إضافة",(d,w)->task(client->client.request("/v1/staff",new JSONObject()),r->staff())).show());});}
+ private void settings(){button("تغيير كلمة المرور وتأمين الجلسات",auth::showChangePassword);text("بيئة الاختبار الخاصة\n"+BASE);text("الذكاء سحابي ويتطلب الإنترنت. هذه النسخة لا تحفظ ملفات العملاء أو المحادثات دون اتصال.");if(role.equals("manager"))button("حالة اتصال الذكاء",()->task(client->client.request("/v1/runtime/ai",null),result->text(result.toString(2))));if(role.equals("manager"))button("ميزانية الذكاء وحد المزود",()->task(client->client.request("/v1/runtime/ai-budget",null),result->text(result.toString(2))));button("تسجيل الخروج وإلغاء الجلسة",()->task(client->{synchronized(SessionStore.LOCK){AdvisorApi latest=freshSession(client);JSONObject response=latest.request("DELETE","/v1/session",null);sessions.clearIfToken(latest.sessionToken());return response;}},result->{clearSession();status.setText("تم إلغاء الجلسة وتسجيل الخروج");}));}
+ private void clearSession(){generation++;pendingSavedToken=null;api=null;sessionState=null;role="";consultation=null;messages.clear();selectedProducts.reset();navigation.setVisibility(View.GONE);auth.showLogin();}
  @Override protected void onDestroy(){generation++;io.shutdownNow();super.onDestroy();}
 }

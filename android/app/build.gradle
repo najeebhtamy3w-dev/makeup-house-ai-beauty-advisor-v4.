@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
  namespace 'com.makeuphouse.advisor'
  compileSdk 35
- defaultConfig { applicationId 'com.makeuphouse.advisor'; minSdk 26; targetSdk 35; versionCode 5; versionName '4.0-v12-dev4' }
+ defaultConfig { applicationId 'com.makeuphouse.advisor'; minSdk 26; targetSdk 35; versionCode 6; versionName '4.0-v12.2-dev5' }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 

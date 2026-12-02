@@ -1,3 +1,4 @@
+import {handlePasswordAuth} from './password-auth.mjs';
 import {handleRoutines} from './routines.mjs';
 import {handleInventory} from './inventory.mjs';
 import {handleBudgetStatus} from './budget-status.mjs';
@@ -25,9 +26,11 @@ export default {async fetch(request,env){
  try{
  const url=new URL(request.url);
  if(url.pathname==='/health'&&request.method==='GET')return json({status:'ok',version:'4.0-dev'});
+ const publicAuth=await handlePasswordAuth(request,env,url);if(publicAuth)return publicAuth;
  const bootstrap=await handleBootstrap(request,env,url);if(bootstrap)return bootstrap;
  const staff=await authenticate(request,env.DB);
  if(!staff)return json({error:'Unauthorized'},401);
+ const accountAuth=await handlePasswordAuth(request,env,url,staff);if(accountAuth)return accountAuth;
  const budgetStatus=await handleBudgetStatus(request,env,staff,url);if(budgetStatus)return budgetStatus;
  if(url.pathname==='/v1/runtime/storage'&&request.method==='GET'){
  if(staff.role!=='manager')return json({error:'Forbidden'},403);
