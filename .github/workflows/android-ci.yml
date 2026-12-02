@@ -25,6 +25,10 @@ jobs:
           sha256sum app-debug.apk > APK_SHA256.txt
           git rev-parse HEAD > APK_COMMIT.txt
           stat --format=%s app-debug.apk > APK_SIZE_BYTES.txt
+          signing_tool=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          "$signing_tool" verify --verbose --print-certs app-debug.apk > APK_SIGNATURE.txt
+          package_tool=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
+          "$package_tool" dump badging app-debug.apk > APK_PACKAGE.txt
       - uses: actions/upload-artifact@v4
         with:
           name: makeup-house-advisor-debug
