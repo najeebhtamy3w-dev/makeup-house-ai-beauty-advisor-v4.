@@ -48,6 +48,6 @@ final class InventoryScreen {
     JSONObject body=new JSONObject().put("label",lot).put("quantity",count).put("expiryDate",date.isEmpty()?JSONObject.NULL:date).put("productRevision",productRevision).put("expectedRevision",expected);
     host.request("PUT",path(product)+"/batches/"+android.net.Uri.encode(id),body,response->{dialog.dismiss();showBatches(product,null);});
    }catch(Exception invalid){quantity.setError("تحقق من الكمية ورمز الدفعة والتاريخ");}
-  }));dialog.show();
+  }));SecureDialogs.show(dialog);
  }
 }

@@ -1,3 +1,4 @@
+import {handleRoutines} from './routines.mjs';
 import {handleInventory} from './inventory.mjs';
 import {handleBudgetStatus} from './budget-status.mjs';
 import {handleConsultations} from './consultations.mjs';
@@ -18,7 +19,7 @@ import {handleSessions} from './sessions.mjs';
 import {handleAdvisor} from './advisor.mjs';
 import {handleImages} from './images.mjs';
 import {authenticate} from './auth.mjs';
-import {whatsappLink,nextOutboxStatus} from './whatsapp.mjs';
+import {handleOutbox} from './outbox.mjs';
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
 export default {async fetch(request,env){
  try{
@@ -36,6 +37,7 @@ export default {async fetch(request,env){
  return json({database,images},database&&images?200:503);
  }
  if(url.pathname==='/v1/runtime/ai'&&request.method==='GET'){if(staff.role!=='manager')return json({error:'Forbidden'},403);return json(cloudReadiness(env));}
+ const routineResponse=await handleRoutines(request,env,staff,url);if(routineResponse)return routineResponse;
  const inventoryResponse=await handleInventory(request,env,staff,url);if(inventoryResponse)return inventoryResponse;
  const ingredientImport=await handleIngredientImport(request,env,staff,url);if(ingredientImport)return ingredientImport;
  const ingredientAdmin=await handleIngredientAdmin(request,env,staff,url);if(ingredientAdmin)return ingredientAdmin;
@@ -58,25 +60,7 @@ export default {async fetch(request,env){
  const rows=await env.DB.prepare("SELECT id,name,brand,variant,barcode,revision FROM products WHERE review_status='verified' AND (barcode=? OR instr(lower(name),lower(?))>0 OR instr(lower(coalesce(brand,'')),lower(?))>0 OR instr(lower(coalesce(variant,'')),lower(?))>0) ORDER BY CASE WHEN barcode=? THEN 0 ELSE 1 END,name,id LIMIT 30").bind(q,q,q,q,q).all();
  return json({products:rows.results});
  }
- if(url.pathname==='/v1/outbox'&&request.method==='GET'){
- if(staff.role!=='manager')return json({error:'Forbidden'},403);
- const rows=await env.DB.prepare("SELECT outbox.id,outbox.body,outbox.status,outbox.due_at,customers.name FROM outbox JOIN customers ON customers.id=outbox.customer_id WHERE customers.contact_consent=1 AND outbox.status IN ('pending','approved','opened') AND (due_at IS NULL OR due_at<=CURRENT_TIMESTAMP) ORDER BY outbox.created_at LIMIT 100").all();
- return json({messages:rows.results});
- }
- const match=url.pathname.match(/^\/v1\/outbox\/([A-Za-z0-9_-]{1,80})$/);
- if(match&&request.method==='POST'){
- if(staff.role!=='manager')return json({error:'Forbidden'},403);
- if(Number(request.headers.get('Content-Length')??0)>4096)return json({error:'Too large'},413);
- const raw=await request.text();if(raw.length>4096)return json({error:'Too large'},413);
- let action;try{action=JSON.parse(raw).action}catch{return json({error:'Invalid JSON'},400)}
- const row=await env.DB.prepare('SELECT outbox.*,customers.phone,customers.contact_consent FROM outbox JOIN customers ON customers.id=outbox.customer_id WHERE outbox.id=?').bind(match[1]).first();
- if(!row)return json({error:'Not found'},404);
- let next;try{next=nextOutboxStatus(row.status,action,staff.role,row.contact_consent===1)}catch{return json({error:'Transition denied'},409)}
- const link=next==='opened'?whatsappLink(row.phone,row.body):undefined;
- const result=await env.DB.prepare('UPDATE outbox SET status=? WHERE id=? AND status=? AND EXISTS(SELECT 1 FROM customers WHERE id=outbox.customer_id AND contact_consent=1)').bind(next,row.id,row.status).run();
- if(result.meta.changes!==1)return json({error:'Conflict'},409);
- return json({status:next,link});
- }
+ const outboxResponse=await handleOutbox(request,env,staff,url);if(outboxResponse)return outboxResponse;
  return json({error:'Not found'},404);
  }catch{return json({error:'Internal error'},500)}
 }};

@@ -4,7 +4,7 @@ export function whatsappLink(phone, message) {
  return 'https://wa.me/'+phone.slice(1)+'?text='+encodeURIComponent(message);
 }
 export function nextOutboxStatus(current, action, role, consent) {
- if(role !== 'manager' || !consent) throw new Error('Forbidden');
+ if(role !== 'manager' || (!consent&&action!=='cancel')) throw new Error('Forbidden');
  const transitions={pending:{approve:'approved',cancel:'cancelled'},approved:{open:'opened',cancel:'cancelled'},opened:{confirmSent:'sent_confirmed',cancel:'cancelled'}};
  const next=transitions[current]?.[action];
  if(!next) throw new Error('Invalid transition');

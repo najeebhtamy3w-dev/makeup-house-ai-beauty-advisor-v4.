@@ -1,0 +1,52 @@
+package com.makeuphouse.advisor;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.widget.*;
+import android.text.InputType;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.json.*;
+
+/** A human-authored draft workflow. No automatic scientific approval or cloud generation. */
+final class RoutinesScreen {
+ interface Result {void accept(JSONObject response)throws Exception;}
+ interface Host {void request(String method,String path,JSONObject body,Result result);boolean busy();List<String> selectedProducts();}
+ private final Activity activity;private final LinearLayout content;private final TextView status;private final Host host;
+ RoutinesScreen(Activity activity,LinearLayout content,TextView status,Host host){this.activity=activity;this.content=content;this.status=status;this.host=host;}
+ private static String base(String customer){return "/v1/customers/"+android.net.Uri.encode(customer)+"/routines";}
+ private void text(String value){TextView view=new TextView(activity);view.setText(value);view.setTextSize(16);view.setPadding(8,8,8,8);view.setTextIsSelectable(true);view.setSaveEnabled(false);content.addView(view);}
+ private void button(String label,Runnable action){Button button=new Button(activity);button.setText(label);button.setOnClickListener(v->{if(!host.busy())action.run();});content.addView(button);}
+ void show(String customer,String before){host.request("GET",base(customer)+(before==null?"":"?before="+android.net.Uri.encode(before)),null,response->{content.removeAllViews();text("مسودات روتين العميل");text("هذه مسودات يكتبها المدير وتحتاج مراجعة علمية للتعليمات والتكرار والتوافق قبل الاستخدام.");button("إنشاء مسودة من المنتجات المختارة",()->{List<String> ids=host.selectedProducts();if(ids.isEmpty()){status.setText("اختر منتجات موثقة من قسم المنتجات أولًا");return;}loadProducts(customer,ids,0,new ArrayList<>());});JSONArray rows=response.getJSONArray("routines");if(rows.length()==0)text("لا توجد مسودات محفوظة لهذا العميل");for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);String id=row.getString("id");button("مسودة — "+row.optString("created_at")+"\n"+id,()->detail(customer,id));}if(!response.isNull("nextCursor"))button("مسودات أقدم",()->show(customer,response.optString("nextCursor")));});}
+ private void loadProducts(String customer,List<String> ids,int position,ArrayList<JSONObject> products){loadProducts(customer,ids,position,products,UUID.randomUUID().toString(),0,null);}
+ private void loadProducts(String customer,List<String> ids,int position,ArrayList<JSONObject> products,String routineId,int revision,JSONObject old){
+  if(position==ids.size()){
+   if(old==null){edit(customer,routineId,revision,null,products);return;}
+   JSONArray previous=old.optJSONArray("steps");StringBuilder changed=new StringBuilder();
+   for(int i=0;i<products.size();i++){JSONObject product=products.get(i),step=previous==null?null:previous.optJSONObject(i);if(step==null||step.optInt("productRevision")!=product.optInt("revision"))changed.append("\n").append(product.optString("name")).append("\nالمكونات المسجلة حاليًا: ").append(product.optString("ingredients_json","غير متاحة")).append("\n");}
+   if(changed.length()>0){SecureDialogs.show(new AlertDialog.Builder(activity).setTitle("تغيرت بيانات منتجات الروتين").setMessage("راجع هذه البيانات وتعليمات الاستخدام والتكرار قبل تعديل المسودة. الحفظ سيبقيها مسودة غير معتمدة علميًا.\n"+changed).setNegativeButton("إلغاء",null).setPositiveButton("راجعت البيانات؛ تعديل المسودة",(d,w)->edit(customer,routineId,revision,old,products)).create());}else edit(customer,routineId,revision,old,products);
+   return;
+  }
+  host.request("GET","/v1/products/"+android.net.Uri.encode(ids.get(position)),null,response->{JSONObject product=response.getJSONObject("product");if(!product.optString("review_status").equals("verified")){status.setText("أحد المنتجات يحتاج توثيقًا؛ اختر بديلًا موثقًا لإنشاء مسودة جديدة");return;}products.add(product);loadProducts(customer,ids,position+1,products,routineId,revision,old);});
+ }
+ private void validation(JSONObject value)throws JSONException{
+  text(value.optString("status").equals("blocked")?"المسودة محجوبة بسبب مشكلة في الهوية أو الإصدار أو الحساسية":"تحتاج المسودة مراجعة علمية؛ فحص الحساسية الدقيق وحده لا يثبت السلامة");
+  JSONArray problems=value.optJSONArray("problems");if(problems!=null)for(int i=0;i<problems.length();i++){JSONObject problem=problems.getJSONObject(i);String reason=problem.optString("reason");text(problem.optString("productId")+": "+(reason.equals("reported_sensitivity_match")?"تطابق حساسية مبلغ عنها":reason.equals("product_revision_changed")?"تغير إصدار المنتج":"هوية المنتج غير موثقة"));}
+  JSONObject coverage=value.optJSONObject("ingredientCoverage");if(coverage!=null)text("قوائم المكونات الناقصة: "+coverage.optInt("incompleteLists")+"\nالمكونات ذات معرفة مطابقة متاحة: "+coverage.optInt("matched")+" / "+coverage.optInt("requested"));
+  JSONObject compatibility=value.optJSONObject("compatibility");JSONArray cautions=compatibility==null?null:compatibility.optJSONArray("precautions");if(cautions!=null)for(int i=0;i<cautions.length();i++){JSONObject caution=cautions.optJSONObject(i);if(caution!=null)text("احتياط مسجل: "+caution.optString("precaution")+"\nالمصدر: "+caution.optString("source_url"));}
+  text("توافق الروتين مع المنتجات الحالية المسجلة كنص حر لم يُتحقق منه. عدم وجود احتياط مسجل لا يثبت التوافق.");
+ }
+ private void detail(String customer,String id){host.request("GET",base(customer)+"/"+android.net.Uri.encode(id),null,response->{content.removeAllViews();JSONObject routine=response.getJSONObject("routine"),plan=routine.getJSONObject("plan");text(plan.getString("title"));text("مسودة يدوية غير معتمدة علميًا");JSONArray identities=response.getJSONObject("validation").optJSONArray("productIdentities");java.util.HashMap<String,String> names=new java.util.HashMap<>();if(identities!=null)for(int i=0;i<identities.length();i++){JSONObject product=identities.getJSONObject(i);names.put(product.getString("id"),product.getString("name"));}JSONArray steps=plan.getJSONArray("steps");ArrayList<JSONObject> products=new ArrayList<>();for(int i=0;i<steps.length();i++){JSONObject step=steps.getJSONObject(i);String productName=names.get(step.getString("productId"));if(productName==null)productName="منتج يحتاج إعادة تحقق";text((i+1)+". "+productName+"\n"+step.getString("instructions")+"\nالتكرار المقترح: "+step.getString("frequency"));products.add(new JSONObject().put("id",step.getString("productId")).put("revision",step.getInt("productRevision")).put("name",productName));}text(plan.optString("notes"));validation(response.getJSONObject("validation"));button("تحديث المسودة للمراجعة",()->{ArrayList<String> ids=new ArrayList<>();for(JSONObject product:products)ids.add(product.optString("id"));loadProducts(customer,ids,0,new ArrayList<>(),id,routine.optInt("revision"),plan);});button("إعادة فحص المعطيات الحالية",()->host.request("GET",base(customer)+"/"+android.net.Uri.encode(id)+"/validation",null,result->{text("نتيجة إعادة الفحص:");validation(result.getJSONObject("validation"));}));});}
+ private EditText field(LinearLayout form,String hint,String value,int max){EditText input=new EditText(activity);input.setHint(hint);input.setText(value);input.setSaveEnabled(false);input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);input.setMaxLines(4);input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(max)});form.addView(input);return input;}
+ private void edit(String customer,String id,int revision,JSONObject old,ArrayList<JSONObject> products){
+  if(host.busy())return;
+  LinearLayout form=new LinearLayout(activity);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(24,12,24,12);form.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);ScrollView scroll=new ScrollView(activity);scroll.addView(form);
+  EditText title=field(form,"عنوان المسودة",old==null?"":old.optString("title"),120);
+  String[] codes={"morning","evening","hair","scalp","general"};Spinner period=new Spinner(activity);period.setAdapter(new ArrayAdapter<>(activity,android.R.layout.simple_spinner_dropdown_item,new String[]{"صباحي","مسائي","العناية بالشعر","فروة الرأس","عام"}));form.addView(period);if(old!=null)for(int i=0;i<codes.length;i++)if(codes[i].equals(old.optString("period")))period.setSelection(i);
+  ArrayList<EditText> instructions=new ArrayList<>(),frequencies=new ArrayList<>();JSONArray oldSteps=old==null?null:old.optJSONArray("steps");
+  for(int i=0;i<products.size();i++){JSONObject product=products.get(i),step=oldSteps==null?null:oldSteps.optJSONObject(i);TextView label=new TextView(activity);label.setText((i+1)+". "+product.optString("name"));form.addView(label);instructions.add(field(form,"تعليمات مقترحة تحتاج مراجعة",step==null?"":step.optString("instructions"),400));frequencies.add(field(form,"التكرار المقترح للمراجعة",step==null?"":step.optString("frequency"),120));}
+  EditText notes=field(form,"ملاحظات المراجعة",old==null?"":old.optString("notes"),600);
+  AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("مسودة يدوية تحتاج مراجعة علمية").setView(scroll).setNegativeButton("إلغاء",null).setPositiveButton("حفظ كمسودة",null).create();dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{if(host.busy())return;try{String name=title.getText().toString().trim();if(name.isEmpty()){title.setError("أدخل عنوانًا");return;}JSONArray steps=new JSONArray();for(int i=0;i<products.size();i++){String instruction=instructions.get(i).getText().toString().trim(),frequency=frequencies.get(i).getText().toString().trim();if(instruction.isEmpty()||frequency.isEmpty()){instructions.get(i).setError("أكمل التعليمات والتكرار المقترحين للمراجعة");return;}JSONObject product=products.get(i);steps.put(new JSONObject().put("productId",product.getString("id")).put("productRevision",product.getInt("revision")).put("instructions",instruction).put("frequency",frequency));}JSONObject body=new JSONObject().put("title",name).put("period",codes[period.getSelectedItemPosition()]).put("steps",steps).put("notes",notes.getText().toString().trim()).put("expectedRevision",revision);host.request("PUT",base(customer)+"/"+android.net.Uri.encode(id),body,response->{dialog.dismiss();detail(customer,id);});}catch(JSONException invalid){status.setText("تعذر تجهيز مسودة الروتين");}}));SecureDialogs.show(dialog);
+ }
+}
