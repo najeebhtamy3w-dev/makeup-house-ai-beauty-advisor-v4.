@@ -1,3 +1,4 @@
+import {handleBudgetStatus} from './budget-status.mjs';
 import {handleConsultations} from './consultations.mjs';
 import {handleBootstrap} from './bootstrap.mjs';
 import {handleCustomers} from './customers.mjs';
@@ -25,6 +26,7 @@ export default {async fetch(request,env){
  const bootstrap=await handleBootstrap(request,env,url);if(bootstrap)return bootstrap;
  const staff=await authenticate(request,env.DB);
  if(!staff)return json({error:'Unauthorized'},401);
+ const budgetStatus=await handleBudgetStatus(request,env,staff,url);if(budgetStatus)return budgetStatus;
  if(url.pathname==='/v1/runtime/storage'&&request.method==='GET'){
  if(staff.role!=='manager')return json({error:'Forbidden'},403);
  let database=false,images=false;

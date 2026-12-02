@@ -17,7 +17,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+      - run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
         working-directory: android
       - name: Record APK provenance
         working-directory: android/app/build/outputs/apk/debug
