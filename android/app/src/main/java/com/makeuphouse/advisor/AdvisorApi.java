@@ -12,14 +12,19 @@ final class AdvisorApi {
   if(!token.matches("[A-Za-z0-9_-]{43,128}"))throw new IllegalArgumentException("Invalid session");
   this.base="https://"+u.getHost();this.token=token;
  }
- JSONObject request(String path,JSONObject body)throws Exception {
+ static final class ApiException extends IOException { final int status; ApiException(int status){super("HTTP "+status);this.status=status;} }
+ JSONObject request(String path,JSONObject body)throws Exception{return request(body==null?"GET":"POST",path,body);}
+ JSONObject request(String method,String path,JSONObject body)throws Exception {
+  if(!path.startsWith("/v1/")||path.contains("\\")||path.contains("#")||path.contains("\r")||path.contains("\n"))throw new IllegalArgumentException("Invalid API path");
   HttpURLConnection c=(HttpURLConnection)new URL(base+path).openConnection();
   try {
    c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(120000);
+   c.setRequestMethod(method);
    c.setRequestProperty("Authorization","Bearer "+token);c.setRequestProperty("Accept","application/json");
-   if(body!=null){c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");try(OutputStream o=c.getOutputStream()){o.write(body.toString().getBytes(StandardCharsets.UTF_8));}}
+   if(body!=null){c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");try(OutputStream o=c.getOutputStream()){o.write(body.toString().getBytes(StandardCharsets.UTF_8));}}
    int status=c.getResponseCode();
-   if(status<200||status>=300)throw new IOException("HTTP "+status);
+   if(status<200||status>=300)throw new ApiException(status);
+   if(status==204)return new JSONObject();
    try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1){if(out.size()+n>1048576)throw new IOException("Response too large");out.write(buf,0,n);}return new JSONObject(out.toString("UTF-8"));}
   }finally{c.disconnect();}
  }

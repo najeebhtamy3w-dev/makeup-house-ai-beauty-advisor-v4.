@@ -1,3 +1,4 @@
+import {handleConsultations} from './consultations.mjs';
 import {handleBootstrap} from './bootstrap.mjs';
 import {handleCustomers} from './customers.mjs';
 import {handleProductImport} from './product-import.mjs';
@@ -34,6 +35,7 @@ export default {async fetch(request,env){
  if(url.pathname==='/v1/runtime/ai'&&request.method==='GET'){if(staff.role!=='manager')return json({error:'Forbidden'},403);return json(cloudReadiness(env));}
  const ingredientImport=await handleIngredientImport(request,env,staff,url);if(ingredientImport)return ingredientImport;
  const ingredientAdmin=await handleIngredientAdmin(request,env,staff,url);if(ingredientAdmin)return ingredientAdmin;
+ const consultationResponse=await handleConsultations(request,env,staff,url);if(consultationResponse)return consultationResponse;
  const customerResponse=await handleCustomers(request,env,staff,url);if(customerResponse)return customerResponse;
  const sessionResponse=await handleSessions(request,env,staff,url);if(sessionResponse)return sessionResponse;
  const staffResponse=await handleStaff(request,env,staff,url);if(staffResponse)return staffResponse;

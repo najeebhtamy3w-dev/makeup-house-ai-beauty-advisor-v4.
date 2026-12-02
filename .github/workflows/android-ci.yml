@@ -17,10 +17,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle --no-daemon :app:assembleDebug
+      - run: gradle --no-daemon :app:assembleDebug :app:lintDebug
         working-directory: android
+      - name: Record APK provenance
+        working-directory: android/app/build/outputs/apk/debug
+        run: |
+          sha256sum app-debug.apk > APK_SHA256.txt
+          git rev-parse HEAD > APK_COMMIT.txt
+          stat --format=%s app-debug.apk > APK_SIZE_BYTES.txt
       - uses: actions/upload-artifact@v4
         with:
           name: makeup-house-advisor-debug
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/debug/APK_*.txt
+            android/app/build/outputs/apk/debug/output-metadata.json
           if-no-files-found: error
