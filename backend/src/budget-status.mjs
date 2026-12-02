@@ -17,7 +17,7 @@ export async function handleBudgetStatus(request,env,staff,url,fetcher=fetch){
  if(!response.ok)throw Error('Provider unavailable');
  const {data}=await response.json();
  if(!data||!money(data.limit)||!money(data.limit_remaining)||!money(data.usage)||data.limit_remaining>data.limit)throw Error('Unverified key limit');
- const provider={limitMicro:Math.floor(data.limit*1000000),remainingMicro:Math.floor(data.limit_remaining*1000000),usageMicro:Math.ceil(data.usage*1000000),reset:data.limit_reset??null,includesByok:data.include_byok_in_limit===true};
+ const provider={limitMicro:Math.floor(data.limit*1000000),remainingMicro:Math.floor(data.limit_remaining*1000000),usageMicro:Math.ceil(data.usage*1000000),reset:data.limit_reset===null?null:(typeof data.limit_reset==='string'?data.limit_reset:'unknown'),includesByok:data.include_byok_in_limit===true};
  const testBudgetEligible=provider.includesByok&&provider.reset===null&&provider.limitMicro<=ceiling&&provider.remainingMicro>0&&local.limitMicro<=ceiling&&local.remainingMicro>0;
  return json({requestReserveMicro:Number.isSafeInteger(requestReserveMicro)&&requestReserveMicro>0?requestReserveMicro:null,local,provider,providerLimitVerified:true,testBudgetEligible,limitation:'Eligibility checks configured caps only; it does not reserve provider funds or prove real AI quality. Shared-key concurrency, per-request worst-case bounds and BYOK require separate enforcement.'});
  }catch{return json({local,providerLimitVerified:false,testBudgetEligible:false},503);}

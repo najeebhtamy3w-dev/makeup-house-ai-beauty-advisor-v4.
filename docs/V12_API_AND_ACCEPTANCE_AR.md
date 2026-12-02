@@ -53,7 +53,7 @@
 | التشغيل والإدارة | PARTIAL | الموظفون والصلاحيات وبعض الشاشات؛ المخزون والدفعات والانتهاء والنسخ الاحتياطي تحتاج استكمالًا |
 | الأمان والميزانية | PARTIAL | ضوابط واختبارات؛ الحد الفعلي للمفتاح والاعتماد الحي والاختبارات الهجومية غير مثبتة |
 | Android | PARTIAL | شاشات مرتبطة فعليًا بالموجود من APIs؛ لا يدعم جميع شاشات V12، ولا Room أو المزامنة الكاملة |
-| APK والبناء | PARTIAL | بناء dev1 وLint نجحا؛ تحقق الجهاز والتشغيل الكامل غير منفذ |
+| APK والبناء | PARTIAL | بناء dev2 واختبارات Android وLint والتحقق من توقيع APK نجحت؛ تحقق الجهاز والتشغيل الكامل غير منفذ |
 
 ## بوابات القبول
 
@@ -69,7 +69,7 @@
 | H Business Logic | PARTIAL | وظائف تشغيلية أساسية فقط |
 | I Security & Privacy | PARTIAL | قيود جلسات وموافقات وعزل؛ لا قبول أمني شامل |
 | J Android | PARTIAL | واجهات فعلية لجزء من المنظومة |
-| K Build & Runtime | PARTIAL | assemble وlint ناجحان للدفعة الثانية؛ لا اختبار تشغيل على Emulator أو هاتف |
+| K Build & Runtime | PARTIAL | assemble واختبارات JUnit وlint وتوقيع APK ناجحة للنسخة dev2؛ لا اختبار تشغيل على Emulator أو هاتف |
 | L Physical Device | NOT TESTED | الهاتف غير متاح في بيئة العمل |
 | M Owner Acceptance | NOT TESTED | لم يصدر قبول المالك |
 
@@ -97,3 +97,31 @@ APK التطوير يوقع بمفتاح debug الخاص بالبناء، ول�
 أولًا: تحقق Actions وCheck Runs لآخر Commit ثم حمّل APK الأخير وراجع بصمته. ثانيًا: أكمل الوصول الآمن لـPreview، وتحقق المخطط والجلسات والإعداد والحد المالي دون تغيير الإنتاج. ثالثًا: نفذ مجموعة القبول الحية ثم أصلح الأخطاء المرصودة. بالتوازي بحسب الاعتماديات: عقود اختصاصات غير مكتملة، الروتين والمخزون، الرؤية وOCR، شاشات إدارة المعرفة والاستيراد والمزامنة. حافظ على الاختبارات الناجحة ولا تعلن اكتمال V12 حتى بوابات القبول وأدلتها.
 
 مرجع قراءة بيانات المفتاح: https://openrouter.ai/docs/api/api-reference/api-keys/get-current-api-key
+
+## التسليم الفعلي لهذه الجولة
+
+هذه **نسخة تطوير جزئية**، وليست التطبيق النهائي المطلوب في V12. اسمها `MAKEUP_HOUSE_ADVISOR_V4_V12_DEV2_DEBUG.apk`.
+
+| البيان | القيمة |
+|---|---|
+| Version | `4.0-v12-dev2` |
+| versionCode | `3` |
+| Application ID | `com.makeuphouse.advisor` |
+| حجم APK | `32,242 bytes` |
+| SHA-256 | `f0848655385a12b22cb661883c5b4323aac2bd41d112768f2f02aace82413597` |
+| Commit البناء | `48e04a81eafd64cac1095252a23125a32d60e1bd` |
+| minSdk / targetSdk | `26 / 35` |
+| التوقيع | Android Debug، تم اجتياز `apksigner verify` وAPK Signature Scheme v2 |
+| اختبار تشغيل التطبيق | NOT TESTED؛ لا Emulator أو هاتف متاح |
+
+نجح بناء النسخة واختبارات JUnit وAndroid Lint هنا:
+https://github.com/najeebhtamy3w-dev/makeup-house-ai-beauty-advisor-v4./actions/runs/46844707287
+
+ونجح Backend CI عند Commit البناء هنا:
+https://github.com/najeebhtamy3w-dev/makeup-house-ai-beauty-advisor-v4./actions/runs/46844707301
+
+آخر انحدار محلي بعد إضافة رفض سياسة reset/BYOK غير المعروفة: **258/258 PASS** (`npm --prefix backend test`). تم فحص XML، وبنية APK ومحتوياته وmetadata وحجمه وبصمته ومقارنتها بملفات provenance، وفحص التوقيع والحزمة بواسطة أدوات Android في CI. لم تُثبت قابلية التشغيل الكامل أو جودة الذكاء من هذه الفحوص.
+
+مصدر التطبيق مطابق لـCommit البناء. التعديل الخلفي اللاحق يرفض اعتبار reset المفقود حدًا غير متجدد؛ لا يتطلب إعادة بناء Android لأنه لا يغير ملفات التطبيق.
+
+ينتظر المسار الحي تسجيل الدخول الآمن إلى Cloudflare وفحص Preview وتوفير جلسة مدير اختبار؛ لا يلزم رفع مفاتيح إلى المحادثة. لا تحتاج الدفعات المحفوظة إلى إعادة التنفيذ عند الاستئناف.

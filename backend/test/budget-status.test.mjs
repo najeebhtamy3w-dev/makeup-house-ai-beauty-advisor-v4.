@@ -9,3 +9,5 @@ test('reports local reservations and bounded provider cap without secrets',async
 test('unlimited or missing provider limit fails closed',async()=>{for(const limit of [undefined,null,'1',Infinity,-1]){const r=await call(env(),{limit,limit_remaining:1,usage:0});assert.equal(r.status,503);assert.equal((await r.json()).testBudgetEligible,false);}});
 test('recurring or larger cap cannot authorize one dollar test allowance',async()=>{for(const data of [{limit:2,limit_remaining:1,usage:1},{limit:1,limit_remaining:1,usage:0,limit_reset:'monthly'}])assert.equal((await (await call(env(),data)).json()).testBudgetEligible,false);});
 test('invalid local or absent provider budget blocks verification',async()=>{assert.equal((await call(env({limit_micro:1,spent:2,reserved:0}))).status,503);const e=env();delete e.OPENROUTER_API_KEY;assert.equal((await call(e)).status,503);});
+
+test('missing reset and BYOK policy cannot authorize a live test',async()=>{for(const data of [{limit:1,limit_remaining:1,usage:0,include_byok_in_limit:true},{limit:1,limit_remaining:1,usage:0,limit_reset:null}])assert.equal((await (await call(env(),data)).json()).testBudgetEligible,false);});
