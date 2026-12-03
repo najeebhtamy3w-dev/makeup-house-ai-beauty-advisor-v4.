@@ -129,7 +129,7 @@ public final class CameraCaptureActivity extends Activity implements LifecycleOw
     if(!photo.isFile()||photo.length()<1||photo.length()>ImageUploadPolicy.MAX_SOURCE_BYTES){photo.delete();pending=null;failed(R.string.camera_photo_too_large);return;}
     try{
      Uri uri=FileProvider.getUriForFile(CameraCaptureActivity.this,getPackageName()+".camera-files",photo);
-     Intent data=new Intent().setDataAndType(uri,"image/jpeg").setClipData(ClipData.newRawUri("product-photo",uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+     Intent data=new Intent().setDataAndType(uri,"image/jpeg");data.setClipData(ClipData.newRawUri("product-photo",uri));data.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
      delivered=true;pending=null;setResult(RESULT_OK,data);finish();
     }catch(IllegalArgumentException error){photo.delete();pending=null;failed(R.string.camera_capture_failed);}
    }

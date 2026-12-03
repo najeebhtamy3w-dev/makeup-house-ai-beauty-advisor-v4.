@@ -25,6 +25,7 @@ final class VisionScreen {
  private final Activity activity;private final LinearLayout content;private final TextView status;private final Host host;
  private String productId,productName,pickerProduct,proposalId;private int productRevision,pickerRevision;private long contextVersion;
  private List<PreparedImage> selected=new ArrayList<>();
+ private final java.util.concurrent.ExecutorService barcodeWorker=java.util.concurrent.Executors.newSingleThreadExecutor();private LocalBarcodeReader.Scan barcodeScan;private String barcodeCandidate;
  private static final class PreparedImage {
   final byte[] bytes;final Bitmap preview;final int width,height;String uploadedId;
   PreparedImage(byte[] bytes,Bitmap preview,int width,int height){this.bytes=bytes;this.preview=preview;this.width=width;this.height=height;}
@@ -36,7 +37,8 @@ final class VisionScreen {
  private Button button(String label,Runnable action){Button v=new Button(activity);v.setText(label);v.setTextColor(0xffffffff);v.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff70263e));v.setOnClickListener(view->{if(!host.busy())action.run();});content.addView(v);return v;}
  private CheckBox check(String label){CheckBox v=new CheckBox(activity);v.setText(label);v.setSaveEnabled(false);content.addView(v);return v;}
  private EditText field(String hint,String value,int max,boolean multiline){EditText v=new EditText(activity);v.setHint(hint);v.setText(value);v.setSaveEnabled(false);v.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);v.setInputType(InputType.TYPE_CLASS_TEXT|(multiline?InputType.TYPE_TEXT_FLAG_MULTI_LINE:InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));v.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});if(multiline)v.setMinLines(3);else v.setSingleLine(true);content.addView(v);return v;}
- void clear(){contextVersion++;productId=null;productName=null;proposalId=null;pickerProduct=null;productRevision=0;selected=new ArrayList<>();}
+ void clear(){if(barcodeScan!=null)barcodeScan.close();barcodeScan=null;barcodeCandidate=null;contextVersion++;productId=null;productName=null;proposalId=null;pickerProduct=null;productRevision=0;selected=new ArrayList<>();}
+ void close(){clear();barcodeWorker.shutdownNow();}
  void show(String id,int revision,String name){
   if(!host.manager()){status.setText("رفع صور المنتجات ومراجعة الهوية متاحان للمدير فقط");return;}
   if(id==null||!id.matches("[A-Za-z0-9_-]{1,80}")||revision<1){status.setText("هوية المنتج أو إصداره غير متاح");return;}
@@ -49,7 +51,8 @@ final class VisionScreen {
   text("الرفع يخزن صورة خاصة مرتبطة بهذا المنتج في الخادم. نجاح الرفع لا يعني أن الذكاء البصري حلّل الصورة. التحليل السحابي يتطلب تفعيل الرؤية والتحقق من النموذج والميزانية في الخادم.");
   button("تصوير عبوة المنتج بالكاميرا",this::capture);
   button(selected.isEmpty()?"اختيار صور المنتج":"استبدال مجموعة الصور",this::pick);
-  long total=0;int uploaded=0;for(int i=0;i<selected.size();i++){PreparedImage image=selected.get(i);total+=image.bytes.length;if(image.uploadedId!=null)uploaded++;ImageView preview=new ImageView(activity);preview.setImageBitmap(image.preview);preview.setAdjustViewBounds(true);preview.setMaxHeight(360);preview.setContentDescription("معاينة الصورة التي سترفع فعليًا — "+(i+1));content.addView(preview,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT));text("الصورة "+(i+1)+": "+image.width+" × "+image.height+" — "+(image.bytes.length/1024)+"KB\n"+(image.uploadedId==null?"لم تُرفع بعد":"رُفعت إلى التخزين الخاص"));}
+  long total=0;int uploaded=0;for(int i=0;i<selected.size();i++){PreparedImage image=selected.get(i);total+=image.bytes.length;if(image.uploadedId!=null)uploaded++;button("قراءة باركود الصورة "+(i+1)+" محليًا",()->scanBarcode(image));ImageView preview=new ImageView(activity);preview.setImageBitmap(image.preview);preview.setAdjustViewBounds(true);preview.setMaxHeight(360);preview.setContentDescription("معاينة الصورة التي سترفع فعليًا — "+(i+1));content.addView(preview,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT));text("الصورة "+(i+1)+": "+image.width+" × "+image.height+" — "+(image.bytes.length/1024)+"KB\n"+(image.uploadedId==null?"لم تُرفع بعد":"رُفعت إلى التخزين الخاص"));}
+  if(barcodeCandidate!=null){text("باركود مقروء محليًا — مرشح هوية غير معتمد: "+barcodeCandidate);button("البحث عن مرشح الهوية في الكتالوج",this::searchBarcode);}
   if(!selected.isEmpty()){
    text("الحجم الإجمالي: "+(total/1024)+"KB");CheckBox productOnly=check("أؤكد أن جميع الصور تخص عبوة هذا المنتج وحده، وهي واضحة وخالية من الأشخاص والبيانات الشخصية");
    if(uploaded<selected.size())button("رفع الصور المحددة إلى التخزين الخاص",()->{if(!productOnly.isChecked()){status.setText("راجع الصور وأكد أنها صور عبوة المنتج فقط قبل الرفع");return;}upload();});
@@ -57,6 +60,14 @@ final class VisionScreen {
   }
   if(proposalId!=null)button("عرض حالة آخر طلب تحليل دون إعادة إرساله",()->loadProposal(proposalId));
   button("العودة إلى تفاصيل المنتج",()->host.productDetails(productId));
+ }
+ private void scanBarcode(PreparedImage image){
+  if(productId==null||!selected.contains(image))return;if(barcodeScan!=null)barcodeScan.close();final String id=productId;final long version=contextVersion;status.setText("جارٍ قراءة الباركود محليًا؛ لا تُرسل الصورة إلى الذكاء السحابي");
+  barcodeScan=LocalBarcodeReader.read(image.bytes,barcodeWorker,command->new android.os.Handler(android.os.Looper.getMainLooper()).post(command),result->{if(!current(id,version)||!selected.contains(image)||activity.isDestroyed())return;barcodeScan=null;barcodeCandidate=result.status==BarcodeIdentityPolicy.Status.CANDIDATE?result.barcode:null;showSelection();switch(result.status){case CANDIDATE:status.setText("قُرئ باركود صالح حسابيًا؛ تحقق من هوية المنتج قبل اعتماده");break;case NOT_FOUND:status.setText("لم يُعثر على باركود؛ التقط جانب العبوة بوضوح");break;case AMBIGUOUS:status.setText("ظهرت باركودات متعددة؛ صوّر منتجًا واحدًا");break;case BUSY:status.setText("قراءة محلية أخرى قيد التنفيذ؛ انتظر ثم أعد المحاولة");break;default:status.setText("تعذرت قراءة باركود EAN/UPC صالح من الصورة");}});
+ }
+ private void searchBarcode(){
+  if(barcodeCandidate==null||productId==null)return;final String code=barcodeCandidate,id=productId;final long version=contextVersion;
+  host.perform(client->client.request("/v1/products?q="+Uri.encode(code),null),response->{if(!current(id,version)||!code.equals(barcodeCandidate))return;content.removeAllViews();text("مرشحو الكتالوج للباركود المقروء؛ لا اعتماد تلقائي للهوية");JSONArray products=response.getJSONArray("products");int matched=0;for(int i=0;i<products.length();i++){JSONObject p=products.getJSONObject(i);if(!code.equals(p.optString("barcode")))continue;matched++;String candidate=p.getString("id");button(p.getString("name")+" — "+p.optString("brand"),()->host.productDetails(candidate));}if(matched==0)text("لا يوجد تطابق باركود مسجل ضمن صلاحيتك؛ لا يُنشأ منتج تخميني");button("العودة للصور",this::showSelection);},error->failure("barcode_lookup",error));
  }
  private void pick(){
   if(productId==null||!host.manager())return;pickerProduct=productId;pickerRevision=productRevision;
@@ -82,7 +93,7 @@ final class VisionScreen {
   LinkedHashSet<Uri> unique=new LinkedHashSet<>(uris);if(unique.isEmpty()||unique.size()>ImageUploadPolicy.MAX_IMAGES||unique.contains(null)){status.setText("لم تُحدد صور صالحة");return true;}
   for(Uri uri:unique)if(!"content".equals(uri.getScheme())){status.setText("اختر الصور عبر منتقي مستندات الجهاز؛ الروابط الخارجية غير مقبولة");return true;}
   final long version=contextVersion;final List<PreparedImage>[] prepared=new List[]{null};
-  host.perform(client->{ArrayList<PreparedImage> images=new ArrayList<>();long total=0;try{for(Uri uri:unique){PreparedImage image=prepare(uri);images.add(image);total+=image.bytes.length;}ImageUploadPolicy.batch(images.size(),total);prepared[0]=images;return new JSONObject().put("count",images.size());}catch(OutOfMemoryError error){throw new IOException("Image decoding exceeds device memory");}finally{if(cameraResult)for(Uri uri:unique)deleteCapturedImage(uri);}},response->{if(!current(pickedFor,version))return;selected=prepared[0];proposalId=null;showSelection();status.setText("جُهزت معاينة الصور محليًا؛ لم تُرفع أو تُرسل إلى الذكاء الاصطناعي بعد");},error->{if(cameraResult)for(Uri uri:unique)deleteCapturedImage(uri);failure("prepare",error);});
+  host.perform(client->{ArrayList<PreparedImage> images=new ArrayList<>();long total=0;try{for(Uri uri:unique){PreparedImage image=prepare(uri);images.add(image);total+=image.bytes.length;}ImageUploadPolicy.batch(images.size(),total);prepared[0]=images;return new JSONObject().put("count",images.size());}catch(OutOfMemoryError error){throw new IOException("Image decoding exceeds device memory");}finally{if(cameraResult)for(Uri uri:unique)deleteCapturedImage(uri);}},response->{if(!current(pickedFor,version))return;selected=prepared[0];barcodeCandidate=null;proposalId=null;showSelection();status.setText("جُهزت معاينة الصور محليًا؛ لم تُرفع أو تُرسل إلى الذكاء الاصطناعي بعد");},error->{if(cameraResult)for(Uri uri:unique)deleteCapturedImage(uri);failure("prepare",error);});
   return true;
  }
  private PreparedImage prepare(Uri uri)throws Exception{

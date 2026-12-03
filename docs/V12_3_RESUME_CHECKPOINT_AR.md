@@ -25,3 +25,7 @@ CI للحارس المسبق في0f0b9a6: Android47031635000PASS وBackend470316
 دفعة CameraX/Offline/Profile: تصوير خاص عبرCameraX وإزالةmetadata/تنظيفcache، إنشاءوتعديلملفالعميل(8حقولتجميلية)، معرفةمنتجاتموثقةمشفرةKeystore/AES-GCMبحد100منتج/2MB دونPIIأوAIanswers، lease8h/samebootومنعclockrollbackوانتهاءالجلسة. 9JUnitسياسةجديدة تنتظرAndroidCI، ولااختبارهاتفعلي. Backend445/445PASS.
 
 أضيفGET/v1/runtime/ai-request-budget للمدير: تشخيصread-onlyللـkeycap/BYOK/endpointpricingوworst-case؛ يعيدBLOCKEDعندغيابالإثباتولايفعّلالتوليد. إشكالeffectiveaccountplugins/PreventoverridesوإمكانيةBYOKيتطلبانإثباتإعداداتالمزود؛ لايزالميثاقالحدالماليالصارمPARTIALولاpaidcalls. APIkey/sessioncredentialsلمتدخلGit. عدد445يمثلاختباراتالكود،وليسنتيجةجودةGPT. لاAPKجديد.
+
+## استعادة التنفيذ — دفعة الباركود والمزامنة
+
+نقطة المصدر السابقة a26ecb508deeba7e1487780bd747f95e104da666. أصلح خطأCameraX: setClipData يعيدvoid ولا يسمح بسلسلةaddFlags. رُبط MLKit bundled بالصور المحضرة محليًا معEAN/UPC checksum وعدم اعتماد الهوية تلقائيًا؛ 8JUnit سياسة جديدة تحتاجCI. أضيفت مزامنةقراءة فقط للمنتجات المحفوظة عبر /v1/knowledge/sync؛ إزالة غيرالمعتمد/المحذوف، batchحد20 وresponse512KB والتحقق من هوية كلرد قبل كتابةcache المشفر. صُحح عرضروابط الأدلة بحسبsourceالفعلية. آخرانحدارمحليقبلالتوقف449/449PASS؛ سجلات/tmpالمؤقتة لمتبقفيإعادةتشغيلالبيئة، فلا تُعدنتيجةCIللمصدرالتالي مثبتةقبلقراءتها. لاAPK/AAB. الخطوةالمباشرة: حفظالدفعة، CIcompile/unit/lintوبواباتfreeze، ثمواصلذكاءالنواةوالتكامل.

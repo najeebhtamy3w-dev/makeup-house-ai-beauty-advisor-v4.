@@ -1,3 +1,4 @@
+import {handleKnowledgeSync} from './knowledge-sync.mjs';
 import {handleCustomerErasure} from './customer-erasure.mjs';
 import {handleAIRoutines} from './ai-routines.mjs';
 import {handleCustomerMemory} from './customer-memory.mjs';
@@ -35,6 +36,7 @@ export default {async fetch(request,env){
  const staff=await authenticate(request,env.DB);
  if(!staff)return json({error:'Unauthorized'},401);
  const accountAuth=await handlePasswordAuth(request,env,url,staff);if(accountAuth)return accountAuth;
+ const syncResponse=await handleKnowledgeSync(request,env,staff,url);if(syncResponse)return syncResponse;
  const budgetStatus=await handleBudgetStatus(request,env,staff,url);if(budgetStatus)return budgetStatus;
  if(url.pathname==='/v1/runtime/storage'&&request.method==='GET'){
  if(staff.role!=='manager')return json({error:'Forbidden'},403);
