@@ -1,13 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DatabaseSync} from 'node:sqlite';
-import {readFileSync} from 'node:fs';
+import {sqliteFixture} from '../test-support/sqlite.mjs';
 import worker from '../src/worker.mjs';
 import {tokenHash} from '../src/sessions.mjs';
 function fixture(){
- const db=new DatabaseSync(':memory:');
- for(const file of ['0001_initial.sql','0003_sessions.sql'])db.exec(readFileSync(new URL('../migrations/'+file,import.meta.url),'utf8'));
- const DB={prepare(sql){const s=db.prepare(sql);return {bind(...args){return {run:async()=>({meta:{changes:Number(s.run(...args).changes)}}),first:async()=>s.get(...args)};}}},async batch(statements){db.exec('BEGIN');try{const results=[];for(const s of statements)results.push(await s.run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}}};
+ const {sqlite:db,DB}=sqliteFixture({migrations:['0001_initial.sql','0003_sessions.sql']});
  return {db,env:{DB,BOOTSTRAP_TOKEN:'b'.repeat(64)}};
 }
 const request=(token='b'.repeat(64))=>new Request('https://test/v1/auth/bootstrap',{method:'POST',headers:{Authorization:'Bearer '+token}});

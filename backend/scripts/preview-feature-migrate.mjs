@@ -13,7 +13,8 @@ export const PREVIEW_FEATURE_MIGRATIONS=freezeDeep([
  Object.freeze({name:'0093_routine_drafts.sql',sha256:'7151d38ad0044ba8cb5f69ce80ec0ca9f5e4dc91bc0ab88edb2c084da7dde675',objects:['routines_customer_staff'],dependencies:{routines:[['id','TEXT',1],['customer_id','TEXT'],['staff_id','TEXT'],['plan_json','TEXT'],['status','TEXT'],['created_at','TEXT']]},alterTable:'routines',addedColumns:['revision','origin','write_token','updated_at'],count:6}),
  Object.freeze({name:'0095_vision_proposals.sql',sha256:'2ce339499359809e230f64b34cf4b20b7e90e95dff278223ab901bd13c4d3976',objects:['vision_proposals','vision_product_staff'],dependencies:{products:[['id','TEXT',1]],staff:[['id','TEXT',1]],ai_requests:[['id','TEXT',1]]},count:2}),
  Object.freeze({name:'0096_customer_memory.sql',sha256:'decbbf1b5839b0beac9c9d40e7cca5b8206a3f385d01bb3ee27fc507997a6b70',objects:['customer_memory','customer_memory_scope'],dependencies:{customers:[['id','TEXT',1]],staff:[['id','TEXT',1]]},count:2}),
- Object.freeze({name:'0098_ai_routines.sql',sha256:'20fe1588a4af56a5c4e5c8933d6548db3b0811cc0efb1f9cf8ed2ad59563deae',objects:['ai_routine_proposals','ai_routine_customer_staff'],dependencies:{customers:[['id','TEXT',1]],staff:[['id','TEXT',1]],ai_requests:[['id','TEXT',1]]},count:2})
+ Object.freeze({name:'0098_ai_routines.sql',sha256:'20fe1588a4af56a5c4e5c8933d6548db3b0811cc0efb1f9cf8ed2ad59563deae',objects:['ai_routine_proposals','ai_routine_customer_staff'],dependencies:{customers:[['id','TEXT',1]],staff:[['id','TEXT',1]],ai_requests:[['id','TEXT',1]]},count:2}),
+ Object.freeze({name:'0100_scientific_epoch.sql',sha256:'92a5690f9bdb7de9d5443eb24184c7d7c97daba786ed7eab3755afa70a3d637d',objects:['knowledge_epochs',...['products','product_evidence','ingredient_knowledge','ingredient_interactions','product_analysis'].flatMap(table=>['insert','update','delete'].map(op=>'scientific_epoch_'+table+'_'+op))],dependencies:{products:[['id','TEXT',1]],product_evidence:[['id','TEXT',1]],ingredient_knowledge:[['id','TEXT',1]],ingredient_interactions:[['id','TEXT',1]],product_analysis:[['product_id','TEXT',1]]},monitorTables:['products','product_evidence','ingredient_knowledge','ingredient_interactions','product_analysis'],epoch:true,count:17})
 ]);
 const target=PREVIEW_AUTH_TARGET,root=fileURLToPath(new URL('../../',import.meta.url));
 const ledger='mh_preview_schema_migrations';
@@ -35,9 +36,22 @@ async function defaultCheckpoint(checkpoint){
 function verifyColumns(columns,required){
  for(const [name,type,pk] of required){const column=columns.find(c=>c.name===name);if(!column||column.type?.toUpperCase()!==type||(pk!==undefined&&column.pk!==pk))fail('DEPENDENCY_SCHEMA_MISMATCH');}
 }
+function migrationStatements(spec,sql){
+ if(!spec.epoch)return sql.split(';').map(s=>s.trim()).filter(Boolean);
+ // Only the checksum-pinned epoch migration accepts triggers. This is not a
+ // general SQL parser: the entire file must match this closed DDL grammar.
+ const statements=[];let remaining=sql.trim();
+ while(remaining){
+ const trigger=remaining.match(/^CREATE TRIGGER scientific_epoch_[a-z_]+ AFTER (?:INSERT|UPDATE|DELETE) ON [a-z_]+ BEGIN UPDATE knowledge_epochs SET revision=revision\+1 WHERE singleton=1; END;/);
+ const plain=trigger?null:remaining.match(/^(?:CREATE TABLE knowledge_epochs\([^;]+\)|INSERT INTO knowledge_epochs\(singleton,revision\) VALUES\(1,1\));/);
+ const match=trigger??plain;if(!match)fail('MIGRATION_CONTRACT_INVALID');
+ statements.push(match[0].slice(0,-1).trim());remaining=remaining.slice(match[0].length).trim();
+ }
+ return statements;
+}
 function expectedObjects(spec,statements){
  const output=new Map();
- for(const sql of statements){const match=sql.match(/^CREATE (TABLE|INDEX) ([a-z_]+)/);if(match)output.set(match[2],{type:match[1].toLowerCase(),sql:normalized(sql)});}
+ for(const sql of statements){const match=sql.match(/^CREATE (TABLE|INDEX|TRIGGER) ([a-z_]+)/);if(match)output.set(match[2],{type:match[1].toLowerCase(),sql:normalized(sql)});}
  if(output.size!==spec.objects.length||spec.objects.some(name=>!output.has(name)))fail('MIGRATION_CONTRACT_INVALID');return output;
 }
 function validateRoutineColumns(objects,columns,statements){
@@ -72,12 +86,12 @@ export async function migratePreviewFeatures({env=process.env,fetcher=fetch,gitC
  const item={migration:spec.name,status:'BLOCKED',writeAttempted:false,checkpointSaved:false};report.migrations.push(item);let itemStage='migration_contract';
  try{
  const sql=await loadMigration(spec.name);if(createHash('sha256').update(sql).digest('hex')!==spec.sha256)fail('MIGRATION_CHECKSUM_MISMATCH');
- const statements=sql.split(';').map(s=>s.trim()).filter(Boolean);if(statements.length!==spec.count)fail('MIGRATION_CONTRACT_INVALID');const expected=expectedObjects(spec,statements);
+ const statements=migrationStatements(spec,sql);if(statements.length!==spec.count)fail('MIGRATION_CONTRACT_INVALID');const expected=expectedObjects(spec,statements);
  async function readState(){
  const names=[...new Set([...Object.keys(spec.dependencies),...spec.objects,ledger,'d1_migrations'])];
- const changedTables=[...new Set([...expected].filter(([,definition])=>definition.type==='table').map(([name])=>name).concat(spec.alterTable?[spec.alterTable]:[]))];
+ const changedTables=[...new Set([...expected].filter(([,definition])=>definition.type==='table').map(([name])=>name).concat(spec.alterTable?[spec.alterTable]:[],spec.monitorTables??[]))];
  const [rows]=await query([{sql:"SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE name IN ("+names.map(name=>"'"+name+"'").join(',')+") OR (type='trigger' AND tbl_name IN ("+changedTables.map(name=>"'"+name+"'").join(',')+")) ORDER BY name"}]);
- if(rows.some(row=>row.type==='trigger'))fail('FEATURE_TRIGGERS_REQUIRE_REVIEW');
+ if(rows.some(row=>row.type==='trigger'&&!expected.has(row.name)))fail('FEATURE_TRIGGERS_REQUIRE_REVIEW');
  const objects=new Map(rows.map(row=>[row.name,row]));if(objects.size!==rows.length||rows.some(row=>!names.includes(row.name)))fail('SCHEMA_METADATA_INVALID');
  for(const table of Object.keys(spec.dependencies))if(objects.get(table)?.type!=='table')fail('DEPENDENCY_SCHEMA_MISSING');
  if(objects.has(ledger)&&(objects.get(ledger).type!=='table'||normalized(objects.get(ledger).sql)!==normalized(ledgerSql)))fail('MIGRATION_LEDGER_SCHEMA_MISMATCH');
@@ -98,6 +112,10 @@ export async function migratePreviewFeatures({env=process.env,fetcher=fetch,gitC
  if(spec.alterTable){
  validateRoutineColumns(objects,columns.get(spec.alterTable),statements);
  const [backfill]=await query([{sql:'SELECT COUNT(*) AS missing FROM routines WHERE updated_at IS NULL AND created_at IS NOT NULL'}]);if(backfill[0]?.missing!==0)fail('ROUTINE_BACKFILL_UNVERIFIED');
+ }
+ if(spec.epoch){
+ const [state]=await query([{sql:'SELECT singleton,revision,typeof(revision) AS revision_type FROM knowledge_epochs ORDER BY singleton'}]);
+ if(state.length!==1||state[0].singleton!==1||state[0].revision_type!=='integer'||!Number.isSafeInteger(state[0].revision)||state[0].revision<1)fail('SCIENTIFIC_EPOCH_STATE_INVALID');
  }
  if(!tracked)fail('UNTRACKED_FEATURE_SCHEMA_REQUIRES_REVIEW');return 'applied';
  }

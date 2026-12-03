@@ -1,3 +1,4 @@
+import {captureScientificEpoch,verifyScientificEpoch,scientificEpochWriteCondition} from './scientific-epoch.mjs';
 import {generateRouter} from './openrouter.mjs';
 import {customerContext} from './customer-context.mjs';
 import {retrieveEvidence} from './knowledge.mjs';
@@ -16,6 +17,7 @@ async function digest(value){return Array.from(new Uint8Array(await crypto.subtl
 async function read(request){const reader=request.body?.getReader();if(!reader)return null;let length=0,raw='';const d=new TextDecoder();try{while(true){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>4096){await reader.cancel();return null;}raw+=d.decode(value,{stream:true});}return JSON.parse(raw+d.decode());}catch{return null;}finally{reader.releaseLock();}}
 function validRequest(value){return exact(value,['requestId','period','productIds'])&&typeof value.requestId==='string'&&id.test(value.requestId)&&periods.includes(value.period)&&Array.isArray(value.productIds)&&value.productIds.length>=1&&value.productIds.length<=8&&value.productIds.every(v=>typeof v==='string'&&id.test(v))&&new Set(value.productIds).size===value.productIds.length;}
 async function context(env,staff,customerId,request){
+ const scienceEpoch=await captureScientificEpoch(env.DB);if(scienceEpoch.error)return scienceEpoch;
  const customer=await customerContext(env.DB,staff,customerId);if(customer.error)return customer;
  const raw=await env.DB.prepare("SELECT cosmetic_profile_json,cloud_ai_consent,cloud_ai_consent_at,(SELECT a.id FROM audit_events a WHERE a.entity_id=customers.id AND a.action IN ('cloud_ai_consent_granted','cloud_ai_consent_revoked') ORDER BY a.rowid DESC LIMIT 1) AS consent_epoch FROM customers WHERE id=?").bind(customerId).first();
  const active=await env.DB.prepare("SELECT id FROM staff WHERE id=? AND active=1 AND role='manager'").bind(staff.id).first();
@@ -40,7 +42,8 @@ async function context(env,staff,customerId,request){
  }
  for(const key of memoryConflicts)missing.push('memory_profile_conflict:'+key);
  }
- const snapshot={raw,products,evidence,ingredients,profile:customer.profile,memory};
+ if(!await verifyScientificEpoch(env.DB,scienceEpoch))return {error:409};
+ const snapshot={raw,products,evidence,ingredients,profile:customer.profile,memory,scienceEpoch};
  return {...snapshot,suitability,missing,memoryConflicts,memorySuitability,hash:await digest(snapshot)};
 }
 async function guard(db,customerId,staff,ctx){const condition={sql:"EXISTS(SELECT 1 FROM customers c WHERE c.id=? AND c.cloud_ai_consent=1 AND c.cosmetic_profile_json IS ? AND c.cloud_ai_consent_at IS ? AND (SELECT a.id FROM audit_events a WHERE a.entity_id=c.id AND a.action IN ('cloud_ai_consent_granted','cloud_ai_consent_revoked') ORDER BY a.rowid DESC LIMIT 1) IS ?) AND EXISTS(SELECT 1 FROM staff WHERE id=? AND role='manager' AND active=1)"+ctx.products.map(()=>" AND EXISTS(SELECT 1 FROM products WHERE id=? AND revision=? AND review_status='verified' AND ingredients_json IS ?)").join(''),args:[customerId,ctx.raw.cosmetic_profile_json,ctx.raw.cloud_ai_consent_at,ctx.raw.consent_epoch,staff.id,...ctx.products.flatMap(p=>[p.id,p.revision,p.ingredients_json])]};
@@ -52,6 +55,7 @@ async function guard(db,customerId,staff,ctx){const condition={sql:"EXISTS(SELEC
  condition.sql="EXISTS(SELECT 1 FROM staff WHERE id=? AND role='manager' AND active=1)"+ctx.products.map(()=>" AND EXISTS(SELECT 1 FROM products WHERE id=? AND revision=? AND review_status='verified' AND ingredients_json IS ?)").join('')+' AND '+memoryGuard.sql;
  condition.args=[staff.id,...ctx.products.flatMap(p=>[p.id,p.revision,p.ingredients_json]),...memoryGuard.args];
  }
+ const scienceCondition=scientificEpochWriteCondition(ctx.scienceEpoch);if(!scienceCondition)return null;condition.sql+=' AND '+scienceCondition.sql;condition.args.push(...scienceCondition.args);
  return condition;
 }
 export function validateAIRoutineResult(value,ctx,period){

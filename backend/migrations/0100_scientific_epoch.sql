@@ -1,0 +1,17 @@
+CREATE TABLE knowledge_epochs(singleton INTEGER PRIMARY KEY CHECK(singleton=1),revision INTEGER NOT NULL CHECK(typeof(revision)='integer' AND revision>0));
+INSERT INTO knowledge_epochs(singleton,revision) VALUES(1,1);
+CREATE TRIGGER scientific_epoch_products_insert AFTER INSERT ON products BEGIN UPDATE knowledge_epochs SET revision=revision+1 WHERE singleton=1; END;
+CREATE TRIGGER scientific_epoch_products_update AFTER UPDATE ON products BEGIN UPDATE knowledge_epochs SET revision=revision+1 WHERE singleton=1; END;
+CREATE TRIGGER scientific_epoch_products_delete AFTER DELETE ON products BEGIN UPDATE knowledge_epochs SET revision=revision+1 WHERE singleton=1; END;
+CREATE TRIGGER scientific_epoch_product_evidence_insert AFTER INSERT ON product_evidence BEGIN UPDATE knowledge_epochs SET revision=revision+1 WHERE singleton=1; END;
+CREATE TRIGGER scientific_epoch_product_evidence_update AFTER UPDATE ON product_evidence BEGIN UPDATE knowledge_epochs SET revision=revision+1 WHERE singleton=1; END;
+CREATE TRIGGER scientific_epoch_product_evidence_delete AFTER DELETE ON product_evidence BEGIN UPDATE knowledge_epochs SET revision=revision+1 WHERE singleton=1; END;
+CREATE TRIGGER scientific_epoch_ingredient_knowledge_insert AFTER INSERT ON ingredient_knowledge BEGIN UPDATE knowledge_epochs SET revision=revision+1 WHERE singleton=1; END;
+CREATE TRIGGER scientific_epoch_ingredient_knowledge_update AFTER UPDATE ON ingredient_knowledge BEGIN UPDATE knowledge_epochs SET revision=revision+1 WHERE singleton=1; END;
+CREATE TRIGGER scientific_epoch_ingredient_knowledge_delete AFTER DELETE ON ingredient_knowledge BEGIN UPDATE knowledge_epochs SET revision=revision+1 WHERE singleton=1; END;
+CREATE TRIGGER scientific_epoch_ingredient_interactions_insert AFTER INSERT ON ingredient_interactions BEGIN UPDATE knowledge_epochs SET revision=revision+1 WHERE singleton=1; END;
+CREATE TRIGGER scientific_epoch_ingredient_interactions_update AFTER UPDATE ON ingredient_interactions BEGIN UPDATE knowledge_epochs SET revision=revision+1 WHERE singleton=1; END;
+CREATE TRIGGER scientific_epoch_ingredient_interactions_delete AFTER DELETE ON ingredient_interactions BEGIN UPDATE knowledge_epochs SET revision=revision+1 WHERE singleton=1; END;
+CREATE TRIGGER scientific_epoch_product_analysis_insert AFTER INSERT ON product_analysis BEGIN UPDATE knowledge_epochs SET revision=revision+1 WHERE singleton=1; END;
+CREATE TRIGGER scientific_epoch_product_analysis_update AFTER UPDATE ON product_analysis BEGIN UPDATE knowledge_epochs SET revision=revision+1 WHERE singleton=1; END;
+CREATE TRIGGER scientific_epoch_product_analysis_delete AFTER DELETE ON product_analysis BEGIN UPDATE knowledge_epochs SET revision=revision+1 WHERE singleton=1; END;

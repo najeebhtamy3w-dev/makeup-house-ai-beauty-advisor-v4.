@@ -1,3 +1,4 @@
+import {knowledgeGraphResultSafe} from './knowledge-graph.mjs';
 import {inventoryResultSafe} from './inventory.mjs';
 import {redactContact} from './privacy.mjs';
 import {generateRouter} from './openrouter.mjs';
@@ -38,6 +39,8 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
    if(call.function.name==='check_local_availability'){
     if(!inventoryResultSafe(output))throw Error('Unsafe inventory result');
     availability.set(output.productId,output);
+   }else if(call.function.name==='get_selected_knowledge_graph'){
+    if(!knowledgeGraphResultSafe(output))throw Error('Unsafe knowledge graph result');
    }else if(call.function.name==='search_scientific_literature'){
     if(!researchToolResultSafe(output))throw Error('Unsafe research result');
    }else if(redactContact(content)!==content)throw Error('Unsafe tool result');

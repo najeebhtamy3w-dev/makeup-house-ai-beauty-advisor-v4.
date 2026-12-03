@@ -1,3 +1,4 @@
+import {withDirectChanges} from './d1-direct-changes.mjs';
 import {handleKnowledgeSync} from './knowledge-sync.mjs';
 import {handleCustomerErasure} from './customer-erasure.mjs';
 import {handleAIRoutines} from './ai-routines.mjs';
@@ -31,6 +32,7 @@ export default {async fetch(request,env){
  try{
  const url=new URL(request.url);
  if(url.pathname==='/health'&&request.method==='GET')return json({status:'ok',version:'4.0-dev'});
+ env={...env,DB:withDirectChanges(env.DB)};
  const publicAuth=await handlePasswordAuth(request,env,url);if(publicAuth)return publicAuth;
  const bootstrap=await handleBootstrap(request,env,url);if(bootstrap)return bootstrap;
  const staff=await authenticate(request,env.DB);
