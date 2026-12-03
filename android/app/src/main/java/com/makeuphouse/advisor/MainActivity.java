@@ -90,7 +90,7 @@ public final class MainActivity extends Activity {
    final JSONObject result;final SessionState state;
    synchronized(SessionStore.LOCK){
     if(!alive())throw new java.io.InterruptedIOException("Activity closed");
-    result=protectedRoute?freshSession(candidate).request(path,body):AdvisorApi.authenticate(BASE,path,body,setupToken);
+    result=protectedRoute?freshSession(candidate).request(staffCredentials?"PUT":"POST",path,body):AdvisorApi.authenticate(BASE,path,body,setupToken);
     state=path.equals("/v1/auth/status")||staffCredentials?null:readSession(result);
     if(state!=null){if(!path.endsWith("login")&&!result.has("recoveryCode"))throw new IllegalStateException("Missing recovery response");if(result.has("recoveryCode")&&!AuthInput.recoveryCode(result.getString("recoveryCode")))throw new IllegalStateException("Invalid recovery response");persistSession(state);}
    }

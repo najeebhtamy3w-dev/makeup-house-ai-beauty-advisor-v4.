@@ -13,3 +13,5 @@
 CI Android الأول كشفJSONArray.lengthفيCustomerMemoryScreen؛ صُححإلىlength()، ويلزمCIمجدّد. لا APKأُنتجفيالتحقق. تفعيلPreviewللذاكرة/أداةالمخزون/البحثمضاف، معAI_ENABLED=false.
 
 حالةCI c4f71298: BackendPASS وAndroidcompile/unit/lintPASS، وفحصAPKfreezePASS؛ artifacts=0. أضيفتمجموعةقبول50سيناريوبتوزيعالمطلوب؛ preflight أعادBLOCKEDلغيابجلسةمدير، executed=0/qualityNOT_TESTED. لمتُنفذاختباراتGPTحقيقية. أُكملمسارAndroidلبدءاستشارةعميلومتابعتهابعزلcustomerIdومسحالسياقعندتغييرالحساب/محادثةجديدة/سحبالموافقة؛ ينتظرCIالتالي.
+
+صُححعقدAndroidلتعيينبياناتدخولالموظفمنPOSTإلىPUTالمطلوبفيالخادم؛ تغييركلمةالمروريبقىPOST. لااختبارهاتفعلي.
