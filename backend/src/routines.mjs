@@ -1,3 +1,4 @@
+import {advisorReviewedSaveGuard} from './advisor-reviewed-save.mjs';
 import {localRoutineSensitivitySnapshot} from './customer-memory.mjs';
 import {assessIndividualSuitability} from './individual-suitability.mjs';
 import {ingredientContext} from './ingredient-context.mjs';
@@ -84,21 +85,27 @@ export async function handleRoutines(request,env,staff,url){
  }
  const input=validateRoutineInput(await read(request));if(!input)return json({error:'Invalid routine draft'},400);
  const {plan,expectedRevision}=input,encoded=JSON.stringify(plan);
+ const attemptedScope=url.searchParams.get('advisorConsultationId');
+ const reviewGuard=attemptedScope===null?null:await advisorReviewedSaveGuard(env.DB,staff,customerId,attemptedScope,plan.steps);
+ if(reviewGuard?.error)return json({error:'Current advisor routine scope unavailable'},reviewGuard.error);
+ const guardCurrent=async()=>!reviewGuard||!!await env.DB.prepare('SELECT 1 AS ok WHERE '+reviewGuard.sql).bind(...reviewGuard.args).first();
+
  // Resource identity and expected revision make retried writes idempotent.
  if(existing&&existing.origin==='manual_draft'&&existing.status==='draft'&&existing.revision===expectedRevision+1&&existing.plan_json===encoded){
- const validation=await validateRoutineDraft(env.DB,plan,safetyProfile);if(!await contextUnchanged(env.DB,customerId,customer.cosmetic_profile_json,plan,validation.status!=='blocked',memory))return json({error:'Routine safety context changed'},409);return validation.status==='blocked'?json({error:'Routine safety context changed',validation},422):json({id:routineId,revision:existing.revision,status:'draft',origin:'manual_draft',idempotent:true,validation});
+ const validation=await validateRoutineDraft(env.DB,plan,safetyProfile);if(!await guardCurrent()||!await contextUnchanged(env.DB,customerId,customer.cosmetic_profile_json,plan,validation.status!=='blocked',memory))return json({error:'Routine safety context changed'},409);return validation.status==='blocked'||reviewGuard&&validation.compatibility.status==='precautions_found'?json({error:'Routine safety context changed',validation},422):json({id:routineId,revision:existing.revision,status:'draft',origin:'manual_draft',idempotent:true,validation});
  }
  if((expectedRevision===0&&existing)||(expectedRevision>0&&(!existing||existing.revision!==expectedRevision||existing.status!=='draft')))return json({error:'Routine or revision conflict'},409);
  const validation=await validateRoutineDraft(env.DB,plan,safetyProfile);
- if(validation.status==='blocked'){
+ if(validation.status==='blocked'||reviewGuard&&validation.compatibility.status==='precautions_found'){
+ if(!await guardCurrent())return json({error:'Advisor routine scope changed'},409);
  if(memory&&!await contextUnchanged(env.DB,customerId,customer.cosmetic_profile_json,plan,false,memory))return json({error:'Routine safety context changed'},409);
  return json({error:'Routine blocked by product identity, revision or reported sensitivity',validation},422);
  }
  const writeToken=crypto.randomUUID();
  const checks=plan.steps.map(()=>"EXISTS(SELECT 1 FROM products WHERE id=? AND revision=? AND review_status='verified')").join(' AND ');
  const productArgs=plan.steps.flatMap(step=>[step.productId,step.productRevision]);
- const customerCheck='EXISTS(SELECT 1 FROM customers WHERE id=? AND cosmetic_profile_json IS ?)'+(memory?' AND '+memory.sql:'');
- const safetyArgs=[customerId,customer.cosmetic_profile_json??null,...(memory?.args??[]),...productArgs];
+ const customerCheck='EXISTS(SELECT 1 FROM customers WHERE id=? AND cosmetic_profile_json IS ?)'+(memory?' AND '+memory.sql:'')+(reviewGuard?' AND '+reviewGuard.sql:'');
+ const safetyArgs=[customerId,customer.cosmetic_profile_json??null,...(memory?.args??[]),...(reviewGuard?.args??[]),...productArgs];
  const change=expectedRevision===0?
  env.DB.prepare(`INSERT OR IGNORE INTO routines(id,customer_id,staff_id,plan_json,status,origin,revision,write_token,updated_at) SELECT ?,?,?,?,'draft','manual_draft',1,?,CURRENT_TIMESTAMP WHERE ${customerCheck} AND ${checks}`).bind(routineId,customerId,staff.id,encoded,writeToken,...safetyArgs):
  env.DB.prepare(`UPDATE routines SET plan_json=?,origin='manual_draft',revision=revision+1,write_token=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND customer_id=? AND staff_id=? AND revision=? AND status='draft' AND ${customerCheck} AND ${checks}`).bind(encoded,writeToken,routineId,customerId,staff.id,expectedRevision,...safetyArgs);

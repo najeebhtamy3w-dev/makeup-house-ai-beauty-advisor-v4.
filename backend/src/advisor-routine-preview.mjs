@@ -28,7 +28,7 @@ export function createAdvisorRoutinePreview(env,staff,customerId,products,eviden
   resolve(raw){
    if(!prepared||raw?.kind!=='routine')return null;
    const result=validateAIRoutineResult(raw,prepared.ctx,prepared.period);
-   return result?{status:'human_confirmation_required',scientificVerified:false,result}:null;
+   return result?{status:'human_confirmation_required',scientificVerified:false,products:prepared.ctx.products.map(({id,name,revision})=>({id,name:redactContact(name),revision})),result}:null;
   }
  };
 }
