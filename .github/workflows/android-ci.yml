@@ -1,7 +1,7 @@
 name: Android validation — APK build frozen
 on:
   push:
-    paths: ['android/**', '.github/workflows/android-ci.yml']
+    paths: ['android/**', '.github/workflows/android-ci.yml', '.github/gradle-apk-freeze.gradle']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,7 +19,7 @@ jobs:
           gradle-version: '8.9'
       - name: Compile, unit test and lint without packaging
         working-directory: android
-        run: gradle --no-daemon :app:compileDebugJavaWithJavac :app:processDebugResources :app:testDebugUnitTest :app:lintDebug
+        run: gradle --no-daemon --init-script ../.github/gradle-apk-freeze.gradle :app:compileDebugJavaWithJavac :app:processDebugResources :app:testDebugUnitTest :app:lintDebug
       - name: Enforce owner APK freeze
         if: always()
         run: |

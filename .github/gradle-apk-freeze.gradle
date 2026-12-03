@@ -1,0 +1,17 @@
+// Owner-directed freeze: abort before any APK/AAB packaging task can execute.
+gradle.taskGraph.whenReady { graph ->
+    def forbidden = graph.allTasks.findAll { task ->
+        def type = task.class
+        def packagingType = false
+        while (type != null) {
+            if (type.simpleName.contains('PackageApplication') ||
+                type.simpleName.contains('PackageAndroidArtifact') ||
+                type.simpleName.contains('FinalizeBundleTask')) packagingType = true
+            type = type.superclass
+        }
+        packagingType || task.outputs.files.files.any { file ->
+            file.name.endsWith('.apk') || file.name.endsWith('.aab')
+        }
+    }
+    if (!forbidden.empty) throw new GradleException('Owner APK build freeze: packaging tasks prohibited: ' + forbidden*.path.join(', '))
+}
