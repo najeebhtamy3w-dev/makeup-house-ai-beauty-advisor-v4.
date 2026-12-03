@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sqliteFixture} from '../test-support/sqlite.mjs';
 import {handleRoutines,validateRoutineInput} from '../src/routines.mjs';
+import {handleCustomerMemory} from '../src/customer-memory.mjs';
 const plan={title:'روتين مسودة',period:'morning',steps:[{productId:'p',productRevision:1,instructions:'تعليمات كتبها المدير للمراجعة',frequency:'مرة يوميًا للمراجعة'}],notes:'مسودة غير معتمدة',expectedRevision:0};
 function fixture(){
  const {sqlite,DB}=sqliteFixture();
@@ -81,4 +82,92 @@ test('profile change during read validation prevents returning a stale clear res
 test('bounded pagination preserves customer and owner isolation',async()=>{
  const {sqlite,request}=fixture();const insert=sqlite.prepare("INSERT INTO routines(id,customer_id,staff_id,plan_json) VALUES(?,'a','m','{}')");for(let i=0;i<32;i++)insert.run('page'+i);
  const first=await (await request('a/routines')).json();assert.equal(first.routines.length,30);assert.ok(first.nextCursor);const next=await (await request('a/routines?before='+first.nextCursor)).json();assert.equal(next.routines.length,2);assert.equal(new Set([...first.routines,...next.routines].map(r=>r.id)).size,32);
+});
+
+const owner={id:'m',role:'manager'};
+const memoryEnabled=DB=>({DB,AI_CUSTOMER_MEMORY_ENABLED:'true'});
+const sensitivity=async({DB},value,expectedRevision,{staff=owner,customer='a'}={})=>{
+ const url=new URL('https://test/v1/customers/'+customer+'/memory/reported_sensitivities');
+ return handleCustomerMemory(new Request(url,{method:value===null?'DELETE':'PUT',body:JSON.stringify(value===null?{expectedRevision}:{value,expectedRevision})}),{DB},staff,url);
+};
+
+test('manual routine safety sees the latest owned memory correction without cloud consent',async()=>{
+ const f=fixture();
+ const env=memoryEnabled(f.DB);
+ f.sqlite.exec(`UPDATE products SET ingredients_json='["جلسرين"]' WHERE id='p'`);
+ // The manager records the confirmed ingredient as a structured field, not as a chat instruction.
+ assert.equal((await sensitivity(f,'جلسرين',0)).status,201);
+ assert.equal((await sensitivity(f,'نياسيناميد',1)).status,200);
+ const draft={...plan,title:'ذلحين أشتي أراجع روتين الصباح'};
+ const saved=await f.request('a/routines/yemen','PUT',draft,owner,env);
+ assert.equal(saved.status,201);
+ assert.equal((await saved.json()).validation.status,'requires_review');
+ assert.equal((await sensitivity(f,'جلسرين',2)).status,200);
+ const blocked=await f.request('a/routines/fresh','PUT',draft,owner,env);
+ assert.equal(blocked.status,422);
+ const body=await blocked.json();
+ assert.deepEqual(body.validation.problems,[{productId:'p',reason:'reported_sensitivity_match'}]);
+ const detail=await (await f.request('a/routines/yemen/validation','GET',undefined,owner,env)).json();
+ assert.equal(detail.validation.status,'blocked');
+ assert.equal((await f.request('a/routines/yemen','PUT',draft,owner,env)).status,422);
+ assert.equal((await f.request('a/routines/yemen','PUT',{...draft,expectedRevision:1},owner,env)).status,422);
+ assert.equal((await sensitivity(f,null,3)).status,204);
+ const after=await (await f.request('a/routines/yemen/validation','GET',undefined,owner,env)).json();
+ assert.equal(after.validation.status,'requires_review');
+ assert.equal(after.validation.scientificVerified,false);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM routines').get().n,1);
+});
+
+test('memory update immediately before draft write rejects the stale safety result atomically',async()=>{
+ const f=fixture();
+ assert.equal((await sensitivity(f,'Niacinamide',0)).status,201);
+ let changed=false;
+ const guarded={...f.DB,batch:async statements=>{
+  if(!changed){changed=true;f.sqlite.exec("UPDATE customer_memory SET value='Glycerin',revision=2 WHERE customer_id='a' AND staff_id='m' AND memory_key='reported_sensitivities'");}
+  return f.DB.batch(statements);
+ }};
+ const response=await f.request('a/routines/race','PUT',plan,owner,memoryEnabled(guarded));
+ assert.equal(response.status,409);
+ assert.equal(changed,true);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM routines').get().n,0);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM routine_products').get().n,0);
+ assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='routine_draft_created'").get().n,0);
+ assert.equal((await f.request('a/routines/race','PUT',plan,owner,memoryEnabled(f.DB))).status,422);
+});
+
+test('a memory sensitivity from another customer or manager does not enter this validation',async()=>{
+ const f=fixture();
+ assert.equal((await sensitivity(f,'Glycerin',0,{customer:'b'})).status,201);
+ assert.equal((await sensitivity(f,'Glycerin',0,{staff:{id:'other',role:'manager'}})).status,201);
+ const response=await f.request('a/routines/isolated','PUT',plan,owner,memoryEnabled(f.DB));
+ assert.equal(response.status,201);
+ const body=await response.json();
+ assert.equal(body.validation.status,'requires_review');
+ assert.deepEqual(body.validation.suitability.products[0].matchedIngredients,[]);
+ assert.equal((await f.request('b/routines/isolated','GET',undefined,owner,memoryEnabled(f.DB))).status,404);
+});
+
+test('a negated memory sentence cannot erase an exact sensitivity recorded in the cosmetic profile',async()=>{
+ const f=fixture();
+ f.sqlite.exec(`UPDATE products SET ingredients_json='["جلسرين"]' WHERE id='p';
+ UPDATE customers SET cosmetic_profile_json='{"reported_sensitivities":"جلسرين"}' WHERE id='a'`);
+ assert.equal((await sensitivity(f,'لا، قصدي مش من الجلسرين، خلينا نراجع المكوّن',0)).status,201);
+ const response=await f.request('a/routines/negation','PUT',plan,owner,memoryEnabled(f.DB));
+ assert.equal(response.status,422);
+ assert.equal((await response.json()).validation.problems[0].reason,'reported_sensitivity_match');
+});
+
+test('inserting the first sensitivity while displaying an existing draft denies stale validation',async()=>{
+ const f=fixture();
+ assert.equal((await f.request('a/routines/old','PUT',plan,owner,memoryEnabled(f.DB))).status,201);
+ let changed=false;
+ const DB={...f.DB,prepare(sql){const query=f.DB.prepare(sql);return {...query,bind(...args){
+  if(!changed&&sql.includes('FROM ingredient_knowledge')){
+   changed=true;
+   f.sqlite.exec("INSERT INTO customer_memory(customer_id,staff_id,memory_key,value) VALUES('a','m','reported_sensitivities','Glycerin')");
+  }
+  return query.bind(...args);
+ }};}};
+ assert.equal((await f.request('a/routines/old/validation','GET',undefined,owner,memoryEnabled(DB))).status,409);
+ assert.equal(changed,true);
 });

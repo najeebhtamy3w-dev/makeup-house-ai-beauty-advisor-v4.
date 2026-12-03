@@ -14,6 +14,20 @@ async function read(request){
  try{while(true){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>4096){await reader.cancel();return null;}raw+=decoder.decode(value,{stream:true});}return JSON.parse(raw+decoder.decode());}catch{return null;}finally{reader.releaseLock();}
 }
 async function owned(db,staff,customerId,key){return db.prepare('SELECT memory_key AS key,value,state,source,revision,updated_at FROM customer_memory WHERE customer_id=? AND staff_id=? AND memory_key=?').bind(customerId,staff.id,key).first();}
+// Same owner scope as manual memory editing. This narrow read is for local
+// safety review only: it neither grants cloud consent nor retrieves other keys.
+export async function localRoutineSensitivitySnapshot(db,staff,customerId){
+ if(!authorized(staff,customerId))return {error:403};
+ const key='reported_sensitivities',row=await owned(db,staff,customerId,key);
+ const scope='customer_id=? AND staff_id=? AND memory_key=?';
+ const args=[customerId,staff.id,key];
+ if(!row)return {value:null,sql:'NOT EXISTS(SELECT 1 FROM customer_memory WHERE '+scope+')',args};
+ const value=row.state==='active'?cleanValue(row.value):null;
+ if(row.source!=='user_reported'||!Number.isSafeInteger(row.revision)||row.revision<1||
+  (row.state==='active'?value===null:row.state!=='deleted'||row.value!==''))return {error:503};
+ return {value,sql:'EXISTS(SELECT 1 FROM customer_memory WHERE '+scope+' AND revision=? AND state=? AND source=? AND value=?)',
+  args:[...args,row.revision,row.state,row.source,row.value]};
+}
 export async function handleCustomerMemory(request,env,staff,url){
  const match=url.pathname.match(/^\/v1\/customers\/([A-Za-z0-9_-]{1,80})\/memory(?:\/([a-z_]{1,40}))?$/);if(!match)return null;
  const [,customerId,key]=match;if(!authorized(staff,customerId))return json({error:'Forbidden'},403);

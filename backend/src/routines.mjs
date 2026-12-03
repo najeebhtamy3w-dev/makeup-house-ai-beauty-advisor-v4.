@@ -1,3 +1,4 @@
+import {localRoutineSensitivitySnapshot} from './customer-memory.mjs';
 import {assessIndividualSuitability} from './individual-suitability.mjs';
 import {ingredientContext} from './ingredient-context.mjs';
 import {normalizeIngredient} from './ingredient-knowledge.mjs';
@@ -44,10 +45,11 @@ export async function validateRoutineDraft(db,plan,profile){
  for(const name of names){const ids=overlaps.get(name)??[];ids.push(product.id);overlaps.set(name,ids);}}
  return {status:problems.length?'blocked':'requires_review',problems,aiGenerated:false,scientificVerified:false,productIdentities:products.map(p=>({id:p.id,name:p.name,revision:p.revision})),suitability,ingredientCoverage:ingredients.coverageDetails,compatibility:ingredients.compatibility,overlappingIngredients:[...overlaps].filter(([,ids])=>ids.length>1).slice(0,50).map(([name,productIds])=>({name,productIds})),currentProductsCompatibility:'not_verified',limitation:'Manual draft only. Product identity, revision and exact sensitivity checks are partial safeguards, not approval of instructions, frequency, formulation compatibility or individual safety. Existing free-text current products need separate identity confirmation. No AI generation or scientific approval has occurred.'};
 }
-async function contextUnchanged(db,customerId,rawProfile,plan,checkProducts=true){
+async function contextUnchanged(db,customerId,rawProfile,plan,checkProducts=true,memory=null){
  const predicates=checkProducts?plan.steps.map(()=>"EXISTS(SELECT 1 FROM products WHERE id=? AND revision=? AND review_status='verified')"):[];
  const args=checkProducts?plan.steps.flatMap(step=>[step.productId,step.productRevision]):[];
- const row=await db.prepare('SELECT id FROM customers WHERE id=? AND cosmetic_profile_json IS ?'+(predicates.length?' AND '+predicates.join(' AND '):'')).bind(customerId,rawProfile??null,...args).first();
+ if(memory)predicates.push(memory.sql);
+ const row=await db.prepare('SELECT id FROM customers WHERE id=? AND cosmetic_profile_json IS ?'+(predicates.length?' AND '+predicates.join(' AND '):'')).bind(customerId,rawProfile??null,...args,...(memory?.args??[])).first();
  return !!row;
 }
 export async function handleRoutines(request,env,staff,url){
@@ -66,12 +68,17 @@ export async function handleRoutines(request,env,staff,url){
  return json({routines:rows.results.map(({cursor,...row})=>({...row,scientificVerified:false})),nextCursor:rows.results.length===30?String(rows.results.at(-1).cursor):null});
  }
  const existing=await env.DB.prepare('SELECT id,plan_json,status,origin,revision,created_at,updated_at FROM routines WHERE id=? AND customer_id=? AND staff_id=?').bind(routineId,customerId,staff.id).first();
+ if(request.method==='GET'&&!existing)return json({error:'Routine not found'},404);
+ const memory=env.AI_CUSTOMER_MEMORY_ENABLED==='true'?await localRoutineSensitivitySnapshot(env.DB,staff,customerId):null;
+ if(memory?.error)return json({error:'Routine safety context unavailable'},memory.error);
+ // Exact entries from either source are precautions, not diagnoses. Memory
+ // corrections replace prior memory versions, never erase the separate profile.
+ const safetyProfile=memory?.value?{...profile,reported_sensitivities:[profile.reported_sensitivities,memory.value].filter(Boolean).join(';')}:profile;
  if(request.method==='GET'){
- if(!existing)return json({error:'Routine not found'},404);
  let parsed;try{parsed=validateRoutineInput({...JSON.parse(existing.plan_json),expectedRevision:existing.revision});}catch{}
  if(!parsed||existing.origin!=='manual_draft')return json({error:'Legacy routine requires explicit review'},409);
- const validation=await validateRoutineDraft(env.DB,parsed.plan,profile);
- if(!await contextUnchanged(env.DB,customerId,customer.cosmetic_profile_json,parsed.plan,validation.status!=='blocked'))return json({error:'Routine safety context changed'},409);
+ const validation=await validateRoutineDraft(env.DB,parsed.plan,safetyProfile);
+ if(!await contextUnchanged(env.DB,customerId,customer.cosmetic_profile_json,parsed.plan,validation.status!=='blocked',memory))return json({error:'Routine safety context changed'},409);
  if(validationOnly)return json({id:routineId,revision:existing.revision,validation});
  const {plan_json,...routine}=existing;return json({routine:{...routine,plan:parsed.plan,scientificVerified:false},validation});
  }
@@ -79,18 +86,22 @@ export async function handleRoutines(request,env,staff,url){
  const {plan,expectedRevision}=input,encoded=JSON.stringify(plan);
  // Resource identity and expected revision make retried writes idempotent.
  if(existing&&existing.origin==='manual_draft'&&existing.status==='draft'&&existing.revision===expectedRevision+1&&existing.plan_json===encoded){
- const validation=await validateRoutineDraft(env.DB,plan,profile);if(!await contextUnchanged(env.DB,customerId,customer.cosmetic_profile_json,plan,validation.status!=='blocked'))return json({error:'Routine safety context changed'},409);return validation.status==='blocked'?json({error:'Routine safety context changed',validation},422):json({id:routineId,revision:existing.revision,status:'draft',origin:'manual_draft',idempotent:true,validation});
+ const validation=await validateRoutineDraft(env.DB,plan,safetyProfile);if(!await contextUnchanged(env.DB,customerId,customer.cosmetic_profile_json,plan,validation.status!=='blocked',memory))return json({error:'Routine safety context changed'},409);return validation.status==='blocked'?json({error:'Routine safety context changed',validation},422):json({id:routineId,revision:existing.revision,status:'draft',origin:'manual_draft',idempotent:true,validation});
  }
  if((expectedRevision===0&&existing)||(expectedRevision>0&&(!existing||existing.revision!==expectedRevision||existing.status!=='draft')))return json({error:'Routine or revision conflict'},409);
- const validation=await validateRoutineDraft(env.DB,plan,profile);
- if(validation.status==='blocked')return json({error:'Routine blocked by product identity, revision or reported sensitivity',validation},422);
+ const validation=await validateRoutineDraft(env.DB,plan,safetyProfile);
+ if(validation.status==='blocked'){
+ if(memory&&!await contextUnchanged(env.DB,customerId,customer.cosmetic_profile_json,plan,false,memory))return json({error:'Routine safety context changed'},409);
+ return json({error:'Routine blocked by product identity, revision or reported sensitivity',validation},422);
+ }
  const writeToken=crypto.randomUUID();
  const checks=plan.steps.map(()=>"EXISTS(SELECT 1 FROM products WHERE id=? AND revision=? AND review_status='verified')").join(' AND ');
  const productArgs=plan.steps.flatMap(step=>[step.productId,step.productRevision]);
- const customerCheck='EXISTS(SELECT 1 FROM customers WHERE id=? AND cosmetic_profile_json IS ?)';
+ const customerCheck='EXISTS(SELECT 1 FROM customers WHERE id=? AND cosmetic_profile_json IS ?)'+(memory?' AND '+memory.sql:'');
+ const safetyArgs=[customerId,customer.cosmetic_profile_json??null,...(memory?.args??[]),...productArgs];
  const change=expectedRevision===0?
- env.DB.prepare(`INSERT OR IGNORE INTO routines(id,customer_id,staff_id,plan_json,status,origin,revision,write_token,updated_at) SELECT ?,?,?,?,'draft','manual_draft',1,?,CURRENT_TIMESTAMP WHERE ${customerCheck} AND ${checks}`).bind(routineId,customerId,staff.id,encoded,writeToken,customerId,customer.cosmetic_profile_json??null,...productArgs):
- env.DB.prepare(`UPDATE routines SET plan_json=?,origin='manual_draft',revision=revision+1,write_token=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND customer_id=? AND staff_id=? AND revision=? AND status='draft' AND ${customerCheck} AND ${checks}`).bind(encoded,writeToken,routineId,customerId,staff.id,expectedRevision,customerId,customer.cosmetic_profile_json??null,...productArgs);
+ env.DB.prepare(`INSERT OR IGNORE INTO routines(id,customer_id,staff_id,plan_json,status,origin,revision,write_token,updated_at) SELECT ?,?,?,?,'draft','manual_draft',1,?,CURRENT_TIMESTAMP WHERE ${customerCheck} AND ${checks}`).bind(routineId,customerId,staff.id,encoded,writeToken,...safetyArgs):
+ env.DB.prepare(`UPDATE routines SET plan_json=?,origin='manual_draft',revision=revision+1,write_token=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND customer_id=? AND staff_id=? AND revision=? AND status='draft' AND ${customerCheck} AND ${checks}`).bind(encoded,writeToken,routineId,customerId,staff.id,expectedRevision,...safetyArgs);
  const guard='EXISTS(SELECT 1 FROM routines WHERE id=? AND customer_id=? AND staff_id=? AND write_token=?)';
  const args=[routineId,customerId,staff.id,writeToken];
  const statements=[change,env.DB.prepare(`DELETE FROM routine_products WHERE routine_id=? AND ${guard}`).bind(routineId,...args)];
