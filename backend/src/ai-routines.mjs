@@ -16,7 +16,7 @@ const strings=(v,count,max)=>Array.isArray(v)&&v.length<=count&&v.every(x=>text(
 async function digest(value){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value)))),x=>x.toString(16).padStart(2,'0')).join('');}
 async function read(request){const reader=request.body?.getReader();if(!reader)return null;let length=0,raw='';const d=new TextDecoder();try{while(true){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>4096){await reader.cancel();return null;}raw+=d.decode(value,{stream:true});}return JSON.parse(raw+d.decode());}catch{return null;}finally{reader.releaseLock();}}
 function validRequest(value){return exact(value,['requestId','period','productIds'])&&typeof value.requestId==='string'&&id.test(value.requestId)&&periods.includes(value.period)&&Array.isArray(value.productIds)&&value.productIds.length>=1&&value.productIds.length<=8&&value.productIds.every(v=>typeof v==='string'&&id.test(v))&&new Set(value.productIds).size===value.productIds.length;}
-async function context(env,staff,customerId,request){
+export async function prepareRoutineContext(env,staff,customerId,request){
  const scienceEpoch=await captureScientificEpoch(env.DB);if(scienceEpoch.error)return scienceEpoch;
  const customer=await customerContext(env.DB,staff,customerId);if(customer.error)return customer;
  const raw=await env.DB.prepare("SELECT cosmetic_profile_json,cloud_ai_consent,cloud_ai_consent_at,(SELECT a.id FROM audit_events a WHERE a.entity_id=customers.id AND a.action IN ('cloud_ai_consent_granted','cloud_ai_consent_revoked') ORDER BY a.rowid DESC LIMIT 1) AS consent_epoch FROM customers WHERE id=?").bind(customerId).first();
@@ -96,12 +96,12 @@ export async function handleAIRoutines(request,env,staff,url,fetcher=fetch){
  if(prior&&(prior.customer_id!==customerId||prior.staff_id!==staff.id))return json({error:'Proposal not found'},404);
  if(request.method==='GET'&&!prior)return json({error:'Proposal not found'},404);
  if(prior){const saved=JSON.parse(prior.request_json);if(input&&JSON.stringify(saved)!==JSON.stringify(input))return json({error:'Request identity conflict'},409);input=saved;}
- const ctx=await context(env,staff,customerId,input);if(ctx.error)return json({error:'Customer consent, identity or catalog unavailable'},ctx.error);
+ const ctx=await prepareRoutineContext(env,staff,customerId,input);if(ctx.error)return json({error:'Customer consent, identity or catalog unavailable'},ctx.error);
  if(prior){
  if(prior.context_hash!==ctx.hash){await db.prepare("UPDATE ai_routine_proposals SET result_json=NULL,status='invalidated' WHERE id=? AND customer_id=? AND staff_id=?").bind(prior.id,customerId,staff.id).run();return json({error:'Proposal context changed; generate a new reviewed request'},409);}
  if(!prior.result_json)return json({id:prior.id,status:prior.status,origin:'ai_generated_proposal',aiGenerated:true,scientificVerified:false,idempotent:true},prior.status==='processing'?202:409);
  const value=validateAIRoutineResult(JSON.parse(prior.result_json),ctx,input.period);if(!value)return json({error:'Stored generated result invalid'},503);
- const latest=await context(env,staff,customerId,input);if(latest.error||latest.hash!==ctx.hash)return json({error:'Customer authorization or scientific context changed'},latest.error??409);
+ const latest=await prepareRoutineContext(env,staff,customerId,input);if(latest.error||latest.hash!==ctx.hash)return json({error:'Customer authorization or scientific context changed'},latest.error??409);
  return json({...output(prior,value,ctx),idempotent:true});
  }
  if(env.AI_ENABLED!=='true'||env.AI_ROUTINE_GENERATION_ENABLED!=='true'||env.AI_PROVIDER!=='openrouter'||!env.OPENROUTER_API_KEY||!env.OPENROUTER_MODEL)return json({error:'AI routine generation unavailable'},503);
@@ -110,7 +110,7 @@ export async function handleAIRoutines(request,env,staff,url,fetcher=fetch){
  const cap=Number(env.AI_ROUTINE_REQUEST_RESERVE_MICRO??env.AI_REQUEST_RESERVE_MICRO);if(!Number.isSafeInteger(cap)||cap<=0||cap>1000000)return json({error:'Routine budget unavailable'},503);
  const budgetResponse=await handleBudgetStatus(new Request('https://internal/v1/runtime/ai-budget'),env,staff,new URL('https://internal/v1/runtime/ai-budget'),fetcher),budget=await budgetResponse.json();
  if(!budgetResponse.ok||!budget.testBudgetEligible||budget.provider.remainingMicro<cap||budget.local.remainingMicro<cap)return json({error:'Verified provider and local routine budget required'},503);
- const latest=await context(env,staff,customerId,input);if(latest.error||latest.hash!==ctx.hash)return json({error:'Customer authorization or scientific context changed'},latest.error??409);
+ const latest=await prepareRoutineContext(env,staff,customerId,input);if(latest.error||latest.hash!==ctx.hash)return json({error:'Customer authorization or scientific context changed'},latest.error??409);
  const g=await guard(db,customerId,staff,ctx);if(!g)return json({error:'Customer memory or authorization changed'},409);
  const requestId=crypto.randomUUID(),month=new Date().toISOString().slice(0,7);
  const reserved=await db.batch([
@@ -120,18 +120,18 @@ export async function handleAIRoutines(request,env,staff,url,fetcher=fetch){
  if(reserved.some(r=>r.meta.changes!==1))return json({error:'Budget, request or context changed'},409);
  let invoked=false;
  try{
- const before=await context(env,staff,customerId,input);
+ const before=await prepareRoutineContext(env,staff,customerId,input);
  if(before.error||before.hash!==ctx.hash){await db.batch([db.prepare("UPDATE ai_budget SET reserved=reserved-? WHERE month=? AND EXISTS(SELECT 1 FROM ai_requests WHERE id=? AND status='reserved')").bind(cap,month,requestId),db.prepare("UPDATE ai_requests SET status='settled',actual_micro=0 WHERE id=? AND status='reserved'").bind(requestId),db.prepare("UPDATE ai_routine_proposals SET status='invalidated',result_json=NULL WHERE id=?").bind(input.requestId)]);return json({error:'Customer authorization or context changed'},before.error??409);}
  invoked=true;const generated=await generateRouter(env,{instructions,input:cloudInput,maxOutputTokens:2048,toolChoice:'none'},fetcher);
  const cost=generated.usage?.cost,actual=typeof cost==='number'&&Number.isFinite(cost)&&cost>=0?Math.ceil(cost*1000000):null;if(!Number.isSafeInteger(actual)||actual<0||actual>cap)throw Error('Unverified routine cost');
  const settled=await db.batch([db.prepare("UPDATE ai_budget SET reserved=reserved-?,spent=spent+? WHERE month=? AND EXISTS(SELECT 1 FROM ai_requests WHERE id=? AND status='reserved')").bind(cap,actual,month,requestId),db.prepare("UPDATE ai_requests SET status='settled',actual_micro=? WHERE id=? AND status='reserved'").bind(actual,requestId)]);if(settled.some(r=>r.meta.changes!==1))throw Error('Settlement failed');
- const after=await context(env,staff,customerId,input);if(after.error||after.hash!==ctx.hash){await db.prepare("UPDATE ai_routine_proposals SET status='invalidated',result_json=NULL WHERE id=?").bind(input.requestId).run();return json({error:'Customer authorization or scientific context changed'},after.error??409);}
+ const after=await prepareRoutineContext(env,staff,customerId,input);if(after.error||after.hash!==ctx.hash){await db.prepare("UPDATE ai_routine_proposals SET status='invalidated',result_json=NULL WHERE id=?").bind(input.requestId).run();return json({error:'Customer authorization or scientific context changed'},after.error??409);}
  let result;try{result=validateAIRoutineResult(JSON.parse(generated.text),ctx,input.period);}catch{}
  if(!result){await db.prepare("UPDATE ai_routine_proposals SET status='failed',result_json=NULL WHERE id=?").bind(input.requestId).run();return json({error:'Generated routine failed structured scientific validation'},422);}
  const status=result.kind==='routine'?'needs_review':result.kind,model=typeof generated.model==='string'?generated.model.slice(0,150):env.OPENROUTER_MODEL;
  const persisted=await db.batch([db.prepare(`UPDATE ai_routine_proposals SET status=?,result_json=?,model=? WHERE id=? AND status='processing' AND ${g.sql}`).bind(status,JSON.stringify(result),model,input.requestId,...g.args),db.prepare("INSERT INTO audit_events(id,staff_id,action,entity_id) SELECT ?,?,'ai_routine_generated',? WHERE changes()=1").bind(crypto.randomUUID(),staff.id,input.requestId)]);
  if(persisted[0].meta.changes!==1){await db.prepare("UPDATE ai_routine_proposals SET status='invalidated',result_json=NULL WHERE id=?").bind(input.requestId).run();return json({error:'Customer authorization or context changed'},409);}
- const display=await context(env,staff,customerId,input);if(display.error||display.hash!==ctx.hash){await db.prepare("UPDATE ai_routine_proposals SET status='invalidated',result_json=NULL WHERE id=?").bind(input.requestId).run();return json({error:'Customer authorization or scientific context changed'},display.error??409);}
+ const display=await prepareRoutineContext(env,staff,customerId,input);if(display.error||display.hash!==ctx.hash){await db.prepare("UPDATE ai_routine_proposals SET status='invalidated',result_json=NULL WHERE id=?").bind(input.requestId).run();return json({error:'Customer authorization or scientific context changed'},display.error??409);}
  return json(output({id:input.requestId,status,model},result,ctx),201);
  }catch{if(invoked)await db.prepare("UPDATE ai_requests SET status='uncertain' WHERE id=? AND status='reserved'").bind(requestId).run();await db.prepare("UPDATE ai_routine_proposals SET status='uncertain',result_json=NULL WHERE id=? AND status='processing'").bind(input.requestId).run();return json({error:'AI routine unavailable; no substitute result was generated',requestId},503);}
  }catch{return json({error:'AI routine storage unavailable; verify schema'},503);}

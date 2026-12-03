@@ -12,10 +12,10 @@ const cues={
  vision:/صورة|صورته|image/iu,memory:/تذكر|قلت لك|memory/iu
 };
 const priorities={
- skin:['lookup_verified_ingredient','search_general_knowledge'],hair:['lookup_verified_ingredient','search_general_knowledge'],
- scalp:['lookup_verified_ingredient','search_general_knowledge'],ingredients:['lookup_verified_ingredient','read_confirmed_product'],
+ skin:['assess_cosmetic_context','lookup_verified_ingredient','search_general_knowledge'],hair:['assess_cosmetic_context','lookup_verified_ingredient','search_general_knowledge'],
+ scalp:['assess_cosmetic_context','lookup_verified_ingredient','search_general_knowledge'],ingredients:['lookup_verified_ingredient','read_confirmed_product'],
  formulation:['check_ingredient_interactions','get_selected_knowledge_graph'],product:['read_confirmed_product','search_verified_products'],
- comparison:['compare_selected_products','review_selected_product_evidence'],routine:['check_ingredient_interactions','read_confirmed_product'],
+ comparison:['assess_selected_evidence','compare_selected_products','review_selected_product_evidence'],routine:['prepare_routine_review','check_ingredient_interactions','read_confirmed_product'],
  safety:['check_ingredient_interactions','read_confirmed_product'],research:['search_scientific_literature','review_selected_product_evidence'],
  evidence:['review_selected_product_evidence','get_selected_knowledge_graph'],inventory:['check_local_availability'],
  vision:['read_confirmed_product','search_verified_products'],memory:['retrieve_customer_memory']
@@ -42,4 +42,10 @@ export function dialogueFocus(question,history){
 export function requiresProductReselection(question,inherited,explicit){
  if(!rejection.test(normalizeArabicForRouting(question).trim()))return false;
  return !Array.isArray(explicit)||!explicit.length||explicit.some(id=>inherited.includes(id));
+}
+
+// Only explicit references trigger this flow. The object ID always comes from
+// the authenticated request, never from a guessed image in conversation text.
+export function refersToPastPhoto(question){
+ return /(?:صورته (?:قبل|سابقا)|الصورة السابقة|الصوره السابقه|الصورة اللي صورتها قبل)/u.test(normalizeArabicForRouting(question));
 }

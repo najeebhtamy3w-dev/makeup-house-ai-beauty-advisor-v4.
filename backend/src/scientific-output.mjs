@@ -23,17 +23,24 @@ export function validateScientificOutput(raw,products=[],evidence=[]){
 const nameTokens=value=>typeof value==='string'?
  value.normalize('NFKC').toLowerCase().replace(/[\u0640\u064b-\u065f\u0670]/gu,'').match(/[\p{L}\p{N}]+/gu)??[]:[];
 export function groundNamedProductProse(output,products){
- const names=products.map(p=>nameTokens(p.name)).filter(tokens=>tokens.join('').length>=4);
+ const names=products.flatMap(p=>[p.name,p.brand&&p.variant?p.brand+' '+p.variant:null,p.variant&&p.brand?p.variant+' '+p.brand:null]).map(nameTokens).filter(tokens=>tokens.join('').length>=4);
+ const directed=text=>products.length>0&&text.split(/[.؛؟!]/u).map(sentence=>nameTokens(sentence).join(' ')).some(sentence=>{
+  if(!/(?:^| )(?:هذا|هذه|هاذا|هذي|هو|هي|استعمله|استخدمه|استخدميه|جربيه)(?: |$)/u.test(sentence))return false;
+  const matches=sentence.matchAll(/(?:^| )((?:يضمن|تضمن|مضمون|افضل|أفضل|يتفوق|متوافق تماما|آمن للجميع|امن للجميع))(?= |$)/gu);
+  return [...matches].some(match=>!/(?:^| )(?:لا|ليس|ليست|مش|غير|عدم)$/u.test(sentence.slice(0,match.index).trim()));
+ });
  const namesProduct=text=>{
   const words=nameTokens(text);
   return names.some(name=>words.some((word,index)=>word===name[0]&&name.every((token,i)=>words[index+i]===token)));
  };
- const answerBlocked=namesProduct(output.answer);
- const limitations=output.limitations.filter(text=>!namesProduct(text));
+ const sentences=output.answer.match(/[^.!؟؛]+[.!؟؛]*/gu)??[output.answer];
+ const retained=sentences.filter(sentence=>!namesProduct(sentence)&&!(output.kind==='advice'&&directed(sentence)));
+ const answerBlocked=retained.length!==sentences.length;
+ const limitations=output.limitations.filter(text=>!namesProduct(text)&&!directed(text));
  if(!answerBlocked&&limitations.length===output.limitations.length)return output;
  const safe={advice:'أعرض فقط ما تدعمه الأدلة المراجعة في قسم الادعاءات، إن وُجد. لا أستطيع تأكيد ادعاء إضافي عن المنتج.',
  clarification:'أحتاج توضيحًا قبل ربط السؤال بالمنتج المختار. ما المعلومة التي تريد التحقق منها؟',
  referral:'الأفضل مراجعة مختص؛ لا يمكن الاعتماد هنا على توصية استخدام للمنتج.',
  out_of_scope:'هذا الطلب خارج نطاق الاستشارة التجميلية.'};
- return {...output,answer:answerBlocked?safe[output.kind]:output.answer,limitations:['استُبعد نص عن المنتج غير مرتبط باستشهاد مراجع.',...limitations].slice(0,8)};
+ return {...output,answer:answerBlocked?(retained.join('').trim()||safe[output.kind]):output.answer,limitations:['استُبعد نص عن المنتج غير مرتبط باستشهاد مراجع.',...limitations].slice(0,8)};
 }

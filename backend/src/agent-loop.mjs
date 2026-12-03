@@ -6,6 +6,8 @@ import {availableSemanticTools,executeSemanticTool,researchToolResultSafe} from 
 const omittedToolContent=JSON.stringify({status:'omitted_context_limit',limitation:'This tool result was omitted to fit the context budget. It supplies no evidence or conclusion.'});
 function criticalResult(name,output){
  switch(name){
+ case 'prepare_routine_review':return output.status==='needs_clarification';
+ case 'assess_selected_evidence':return output.conflictEvidenceIds.length>0;
  case 'check_ingredient_interactions':return output.status==='precautions_found';
  case 'get_selected_knowledge_graph':return output.edges.some(edge=>edge.relation==='recorded_precaution');
  case 'search_scientific_literature':return output.results.some(row=>row.reviewStatus==='quarantined');
