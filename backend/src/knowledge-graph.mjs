@@ -50,9 +50,13 @@ export async function getSelectedKnowledgeGraph(db,scope,requestedProductIds){
  graph.truncated.nodes=nodes.size;graph.truncated.edges=edges.length;
  const accepted=new Set();
  for(const product of initial.products){const node=nodes.get('p:'+product.id);if(JSON.stringify({...graph,nodes:[...graph.nodes,node]}).length>LIMIT)throw Error('Graph identity exceeds safe context bound');graph.nodes.push(node);accepted.add(node.id);}
- for(const edge of edges){const additions=[edge.from,edge.to].filter((id,index,list)=>!accepted.has(id)&&list.indexOf(id)===index).map(id=>nodes.get(id));
- if(additions.some(node=>!node)||graph.nodes.length+additions.length>60||graph.edges.length>=100)continue;
- const proposal={...graph,nodes:[...graph.nodes,...additions],edges:[...graph.edges,edge]};if(JSON.stringify(proposal).length>LIMIT)continue;
+ const prioritized=[...edges.filter(e=>e.relation==='recorded_precaution'),...edges.filter(e=>e.relation!=='recorded_precaution')];
+ for(const edge of prioritized){const additions=[edge.from,edge.to].filter((id,index,list)=>!accepted.has(id)&&list.indexOf(id)===index).map(id=>nodes.get(id));
+ const proposal={...graph,nodes:[...graph.nodes,...additions],edges:[...graph.edges,edge]};
+ if(additions.some(node=>!node)||proposal.nodes.length>60||proposal.edges.length>100||JSON.stringify(proposal).length>LIMIT){
+ if(edge.relation==='recorded_precaution')throw Error('Knowledge graph precaution exceeds safe context bound');
+ continue;
+ }
  graph.nodes.push(...additions);for(const node of additions)accepted.add(node.id);graph.edges.push(edge);
  }
  graph.truncated.nodes=nodes.size-graph.nodes.length;graph.truncated.edges=edges.length-graph.edges.length;

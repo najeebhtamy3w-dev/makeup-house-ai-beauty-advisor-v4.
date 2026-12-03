@@ -39,3 +39,20 @@ test('five-product graph with fifty ingredient lookups uses bounded bulk reads',
 
 test('graph capability is dynamically exposed only for a selected product scope',async()=>{const {availableSemanticTools,executeSemanticTool}=await import('../src/semantic-tools.mjs');const f=fixture();assert.equal(availableSemanticTools({}).some(t=>t.function.name==='get_selected_knowledge_graph'),false);assert.equal(availableSemanticTools({},f.scope).some(t=>t.function.name==='get_selected_knowledge_graph'),true);await assert.rejects(executeSemanticTool(f.DB,{function:{name:'get_selected_knowledge_graph',arguments:JSON.stringify({productIds:['q']})}},f.scope),/not selected/);});
 test('central native tool loop actually retrieves graph relationships and preserves scientific source identifiers',async()=>{const {runAgentLoop}=await import('../src/agent-loop.mjs');const f=fixture();let calls=0,authorizations=0;const result=await runAgentLoop({DB:f.DB,OPENROUTER_API_KEY:'synthetic',OPENROUTER_MODEL:'synthetic'},{instructions:'Scientific graph test',input:'review selected relationships',maxOutputTokens:100},{scope:f.scope,capMicro:100,perCallReserveMicro:50,authorize:async()=>{authorizations++;return true;},fetcher:async(url,options)=>{calls++;const body=JSON.parse(options.body);if(calls===1)return Response.json({choices:[{finish_reason:'tool_calls',message:{tool_calls:[{id:'graph1',type:'function',function:{name:'get_selected_knowledge_graph',arguments:JSON.stringify({productIds:['p']})}}]}}],usage:{cost:0.000001}});const reply=body.messages.find(m=>m.role==='tool');assert.ok(reply);const graph=JSON.parse(reply.content);assert.ok(knowledgeGraphResultSafe(graph));assert.ok(graph.edges.some(e=>e.relation==='contains'));assert.ok(reply.content.includes('https://example.org/label/12345678'));return Response.json({choices:[{finish_reason:'stop',message:{content:'Scientific result requiring review'}}],usage:{cost:0.000001}});}});assert.equal(calls,2);assert.equal(result.actualMicro,2);assert.ok(authorizations>=3);});
+
+test('optional graph relationships cannot displace a recorded precaution under the graph limit',async()=>{
+ const f=fixture(),names=[];
+ try{
+ for(let i=0;i<40;i++){
+  const name=('Ingredient '+i+' '+('long scientific name '.repeat(4))).trim();
+  names.push(name);
+  f.sqlite.prepare("INSERT INTO ingredient_knowledge(id,inci_name,normalized_name,source_url,facts_json,review_status) VALUES(?,?,?,?,?,'verified')").run('priority'+i,name,name.toLowerCase(),'https://example.org/ingredient/'+i,'{}');
+ }
+ names.push('Glycerin','Niacinamide');
+ f.sqlite.prepare("UPDATE products SET ingredients_json=? WHERE id='p'").run(JSON.stringify(names));
+ const graph=await getSelectedKnowledgeGraph(f.DB,f.scope,['p']);
+ assert.ok(knowledgeGraphResultSafe(graph));
+ assert.ok(graph.truncated.edges>0);
+ assert.ok(graph.edges.some(edge=>edge.relation==='recorded_precaution'&&edge.from==='i:g'&&edge.to==='i:n'));
+ }finally{f.sqlite.close();}
+});

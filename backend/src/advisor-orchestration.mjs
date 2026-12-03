@@ -13,7 +13,14 @@ export function scientificReviewContext({products=[],evidence=[],conflicts=[],in
  ];
  return {tasks,conflictingIds,executionMode:'single_model_structured_specialties'};
 }
-export function applyScientificReview(validated,review){
+export function applyScientificReview(validated,review,{interactionPrecaution=false}={}){
+ if(interactionPrecaution||review.tasks?.some(t=>t.specialty==='ingredient_compatibility'&&t.status==='precautions_found')){
+ const referral=validated.kind==='referral';
+ return {kind:referral?'referral':'clarification',answer:referral?
+  'ينبغي مراجعة مختص. يوجد احتياط موثّق مرتبط بالمكوّنات، ولا يمكن اعتماد توصية استخدام من هذه النتيجة.':
+  'يوجد احتياط موثّق مرتبط بالمكوّنات. لا أوصي بالاستخدام قبل مراجعته. هل يمكنك تأكيد أسماء المنتجات والمكوّنات التي تقصدها؟',
+ claims:[],limitations:['وجود احتياط لا يثبت عدم التوافق في كل الحالات، وغياب احتياط لا يثبت السلامة.']};
+ }
  const blocked=new Set(review.conflictingIds);
  const claims=validated.claims.filter(c=>!c.evidenceIds.some(id=>blocked.has(id)));
  const limitations=[...new Set(validated.limitations)];

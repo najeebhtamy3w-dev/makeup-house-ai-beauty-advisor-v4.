@@ -1,4 +1,4 @@
-import {validateComparison} from './evidence-conflict.mjs';
+import {validateComparison,normalizeEvidenceContext} from './evidence-conflict.mjs';
 export function comparativeEvidenceContext(products,evidence){
  if(products.length<2)return null;
  const ids=new Set(products.map(p=>p.id));
@@ -7,7 +7,7 @@ export function comparativeEvidenceContext(products,evidence){
  if(!ids.has(e.productId)||e.type!=='peer_reviewed'||!['low_concern','some_concern'].includes(e.methodologyStatus))continue;
  const c=validateComparison(e.comparison);
  if(!c)continue;
- const fields=[c.claimKey,c.population,c.concentration,c.outcome,c.duration].map(v=>v.normalize('NFKC').trim().toLowerCase());
+ const fields=[c.claimKey,c.population,c.concentration,c.outcome,c.duration].map(normalizeEvidenceContext);
  if(fields.some(v=>!v||v==='unknown'))continue;
  const key=JSON.stringify(fields);
  if(!groups.has(key))groups.set(key,[]);

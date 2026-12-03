@@ -1,3 +1,5 @@
+// Match typographic variants only; do not equate quantities, units, or study populations.
+export function normalizeEvidenceContext(value){return value.normalize('NFKC').trim().replace(/\s+/gu,' ').toLowerCase();}
 export function validateComparison(c){
  if(!c||typeof c!=='object'||!['supports','opposes','inconclusive'].includes(c.direction))return null;
  const out={direction:c.direction};
@@ -13,9 +15,10 @@ export function detectEvidenceConflicts(evidence){
  if(typeof e.id!=='string'||!e.id.trim())continue;
  const c=validateComparison(e.comparison);
  if(!c||!['supports','opposes','inconclusive'].includes(c.direction))continue;
- const fields=[e.productId,c.claimKey,c.population,c.concentration,c.outcome,c.duration];
- if(fields.some(v=>typeof v!=='string'||!v.trim()||v.length>200||v.trim().toLowerCase()==='unknown'))continue;
- const key=JSON.stringify(fields.map(v=>v.trim().toLowerCase()));
+ const fields=[c.claimKey,c.population,c.concentration,c.outcome,c.duration];
+ if(typeof e.productId!=='string'||!e.productId.trim())continue;
+ if(fields.some(v=>typeof v!=='string'||!v.trim()||v.length>200||normalizeEvidenceContext(v)==='unknown'))continue;
+ const key=JSON.stringify([e.productId,...fields.map(normalizeEvidenceContext)]);
  if(!groups.has(key))groups.set(key,{supports:[],opposes:[],inconclusive:[]});
  const ids=groups.get(key)[c.direction];
  if(!ids.includes(e.id))ids.push(e.id);

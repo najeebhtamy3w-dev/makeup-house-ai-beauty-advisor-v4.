@@ -148,7 +148,7 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  if(!await authorize())return json({error:'Customer consent or context changed',requestId:id},409);
  const parsed=validateScientificOutput(output.text,products,evidence);
  if(!parsed)return json({error:'Scientific output rejected',requestId:id},502);
- const validated=enforceIndividualSuitability(applyScientificReview(parsed,review),suitability);
+ const validated=enforceIndividualSuitability(applyScientificReview(parsed,review,{interactionPrecaution:output.interactionPrecaution===true}),suitability);
  const memoryCondition=memoryEnabled?await customerMemoryWriteCondition(env.DB,staff,customerId,persistentMemory.fingerprint):null;
  if(memoryEnabled&&!memoryCondition)return json({error:'Customer memory or consent changed',requestId:id},409);
  const cloudCondition=customerId===null?null:customerCloudWriteCondition(staff,customerId,cloudSnapshot);

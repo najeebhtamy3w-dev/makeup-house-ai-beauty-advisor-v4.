@@ -32,7 +32,7 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
  if(!Number.isSafeInteger(perCallReserveMicro)||perCallReserveMicro<=0||perCallReserveMicro>capMicro)throw new Error('Invalid call reserve');
  if(!Number.isSafeInteger(maxCalls)||maxCalls<1||maxCalls>4)throw new Error('Invalid stage limit');
  const tools=availableSemanticTools(env,scope),toolScope={...scope,fetcher,researchEnabled:env.RESEARCH_ENABLED==='true',inventoryEnabled:env.AI_INVENTORY_TOOLS_ENABLED==='true',memoryEnabled:env.AI_CUSTOMER_MEMORY_ENABLED==='true'},availability=new Map();
- let spent=0;
+ let spent=0,interactionPrecaution=false;
  function requireCallReserve(){if(capMicro-spent<perCallReserveMicro)throw new Error('Insufficient remaining agent budget');}
  async function invoke(extra){
   requireCallReserve();
@@ -48,7 +48,7 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
  for(let stage=0;stage<maxCalls;stage++){
   const final=stage===maxCalls-1;
   const result=await invoke({tools,toolChoice:final?'none':'auto',toolMessages:transcript});
-  if(!result.toolCalls)return {...result,actualMicro:spent,availability:[...availability.values()]};
+  if(!result.toolCalls)return {...result,actualMicro:spent,availability:[...availability.values()],interactionPrecaution};
   if(final)throw new Error('Agent stage limit');
   for(const call of result.toolCalls){
    if(!tools.some(t=>t.function.name===call.function?.name))throw Error('Tool not authorized');
@@ -71,7 +71,10 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
    }else if(call.function.name==='search_scientific_literature'){
     if(!researchToolResultSafe(output))throw Error('Unsafe research result');
    }else if(redactContact(content)!==content)throw Error('Unsafe tool result');
-   if(criticalResult(call.function.name,output))critical.add(call.id);
+   if(criticalResult(call.function.name,output)){
+    critical.add(call.id);
+    if(['check_ingredient_interactions','get_selected_knowledge_graph'].includes(call.function.name))interactionPrecaution=true;
+   }
    return {role:'tool',tool_call_id:call.id,content};
   }));
   transcript=fitTranscript([...transcript,{role:'assistant',content:null,tool_calls:result.toolCalls},...results],critical);
