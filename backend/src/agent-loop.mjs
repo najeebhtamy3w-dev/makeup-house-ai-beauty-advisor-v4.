@@ -1,12 +1,12 @@
 import {inventoryResultSafe} from './inventory.mjs';
 import {redactContact} from './privacy.mjs';
 import {generateRouter} from './openrouter.mjs';
-import {availableSemanticTools,executeSemanticTool} from './semantic-tools.mjs';
+import {availableSemanticTools,executeSemanticTool,researchToolResultSafe} from './semantic-tools.mjs';
 export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserveMicro=Math.floor(capMicro/2),fetcher=fetch,maxCalls=2,scope={}}){
  if(typeof authorize!=='function'||!Number.isSafeInteger(capMicro)||capMicro<=0)throw new Error('Invalid agent authorization');
  if(!Number.isSafeInteger(perCallReserveMicro)||perCallReserveMicro<=0||perCallReserveMicro>capMicro)throw new Error('Invalid call reserve');
  if(!Number.isSafeInteger(maxCalls)||maxCalls<1||maxCalls>4)throw new Error('Invalid stage limit');
- const tools=availableSemanticTools(env),toolScope={...scope,inventoryEnabled:env.AI_INVENTORY_TOOLS_ENABLED==='true'},availability=new Map();
+ const tools=availableSemanticTools(env,scope),toolScope={...scope,fetcher,researchEnabled:env.RESEARCH_ENABLED==='true',inventoryEnabled:env.AI_INVENTORY_TOOLS_ENABLED==='true',memoryEnabled:env.AI_CUSTOMER_MEMORY_ENABLED==='true'},availability=new Map();
  let spent=0;
  async function invoke(extra){
   if(capMicro-spent<perCallReserveMicro)throw new Error('Insufficient remaining agent budget');
@@ -38,6 +38,8 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
    if(call.function.name==='check_local_availability'){
     if(!inventoryResultSafe(output))throw Error('Unsafe inventory result');
     availability.set(output.productId,output);
+   }else if(call.function.name==='search_scientific_literature'){
+    if(!researchToolResultSafe(output))throw Error('Unsafe research result');
    }else if(redactContact(content)!==content)throw Error('Unsafe tool result');
    return {role:'tool',tool_call_id:call.id,content};
   }));

@@ -50,3 +50,11 @@ test('setup and password mutation are transactional if audit fails',async()=>{
 test('readiness is explicit and missing auth migration fails closed',async()=>{
  const {call,sqlite}=await fixture();const ready=await (await call('/v1/auth/status','GET')).json();assert.equal(ready.passwordLogin,true);assert.equal(ready.setupRequired,true);assert.equal(ready.bootstrapAvailable,true);sqlite.exec('DROP TABLE auth_credentials');assert.equal((await call('/v1/auth/status','GET')).status,503);
 });
+
+test('concurrent legacy bootstrap cannot consume the password setup claim without credentials',async()=>{
+ const f=await fixture();let raced=false;
+ f.env.DB={...f.DB,batch:async statements=>{if(!raced){raced=true;f.sqlite.exec("INSERT INTO staff VALUES('legacy-race','manager',1)");}return f.DB.batch(statements);}};
+ assert.equal((await f.call('/v1/auth/setup','POST',{username:'owner',password:password()},f.bootstrap)).status,409);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM auth_setup_claim').get().n,0);
+ const setup=await f.setup();assert.equal(setup.staff.id,'legacy-race');
+});

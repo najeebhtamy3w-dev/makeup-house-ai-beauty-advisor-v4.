@@ -1,3 +1,6 @@
+import {handleAIRoutines} from './ai-routines.mjs';
+import {handleCustomerMemory} from './customer-memory.mjs';
+import {handleVision} from './vision.mjs';
 import {handlePasswordAuth} from './password-auth.mjs';
 import {handleRoutines} from './routines.mjs';
 import {handleInventory} from './inventory.mjs';
@@ -40,6 +43,9 @@ export default {async fetch(request,env){
  return json({database,images},database&&images?200:503);
  }
  if(url.pathname==='/v1/runtime/ai'&&request.method==='GET'){if(staff.role!=='manager')return json({error:'Forbidden'},403);return json(cloudReadiness(env));}
+ const memoryResponse=await handleCustomerMemory(request,env,staff,url);if(memoryResponse)return memoryResponse;
+ const visionResponse=await handleVision(request,env,staff,url);if(visionResponse)return visionResponse;
+ const aiRoutineResponse=await handleAIRoutines(request,env,staff,url);if(aiRoutineResponse)return aiRoutineResponse;
  const routineResponse=await handleRoutines(request,env,staff,url);if(routineResponse)return routineResponse;
  const inventoryResponse=await handleInventory(request,env,staff,url);if(inventoryResponse)return inventoryResponse;
  const ingredientImport=await handleIngredientImport(request,env,staff,url);if(ingredientImport)return ingredientImport;
@@ -60,7 +66,7 @@ export default {async fetch(request,env){
  if(url.pathname==='/v1/products'&&request.method==='GET'){
  const q=(url.searchParams.get('q')??'').trim();
  if(!q||q.length>120)return json({error:'Invalid query'},400);
- const rows=await env.DB.prepare("SELECT id,name,brand,variant,barcode,revision FROM products WHERE review_status='verified' AND (barcode=? OR instr(lower(name),lower(?))>0 OR instr(lower(coalesce(brand,'')),lower(?))>0 OR instr(lower(coalesce(variant,'')),lower(?))>0) ORDER BY CASE WHEN barcode=? THEN 0 ELSE 1 END,name,id LIMIT 30").bind(q,q,q,q,q).all();
+ const rows=await env.DB.prepare("SELECT id,name,brand,variant,barcode,revision,review_status FROM products WHERE (review_status='verified' OR ?='manager') AND (barcode=? OR instr(lower(name),lower(?))>0 OR instr(lower(coalesce(brand,'')),lower(?))>0 OR instr(lower(coalesce(variant,'')),lower(?))>0) ORDER BY CASE WHEN barcode=? THEN 0 ELSE 1 END,name,id LIMIT 30").bind(staff.role,q,q,q,q,q).all();
  return json({products:rows.results});
  }
  const outboxResponse=await handleOutbox(request,env,staff,url);if(outboxResponse)return outboxResponse;

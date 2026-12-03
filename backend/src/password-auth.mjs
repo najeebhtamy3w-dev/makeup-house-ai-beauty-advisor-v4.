@@ -1,3 +1,4 @@
+import {previewFeatureBuildState} from './preview-feature-build-state.mjs';
 import {previewAuthBuildState} from './preview-auth-build-state.mjs';
 import {previewSetupAvailable,verifyPreviewSetupCode} from './setup-proof.mjs';
 import {tokenHash} from './sessions.mjs';
@@ -48,7 +49,7 @@ export async function handlePasswordAuth(request,env,url,staff=null,now=Date.now
  if(!await rate(db,request,'status',null,now))return throttled(now);
  const row=await db.prepare('SELECT (SELECT COUNT(*) FROM auth_credentials) AS credentials,(SELECT COUNT(*) FROM auth_setup_claim) AS claimed,(SELECT COUNT(*) FROM staff WHERE role=\'manager\') AS managers,(SELECT COUNT(*) FROM staff WHERE role=\'manager\' AND active=1) AS activeManagers').first();
  const setupRequired=row.credentials===0&&row.claimed===0;
- return json({passwordLogin:true,migration:previewAuthBuildState,setupRequired,bootstrapAvailable:setupRequired&&(/^[a-f0-9]{64}$/.test(env.BOOTSTRAP_TOKEN??'')||previewSetupAvailable(url,now))&&(row.managers===0||row.managers===1&&row.activeManagers===1)});
+ return json({passwordLogin:true,migration:previewAuthBuildState,featureMigrations:previewFeatureBuildState,setupRequired,bootstrapAvailable:setupRequired&&(/^[a-f0-9]{64}$/.test(env.BOOTSTRAP_TOKEN??'')||previewSetupAvailable(url,now))&&(row.managers===0||row.managers===1&&row.activeManagers===1)});
  }
  if(request.method!==(admin?'PUT':'POST'))return json({error:'Method not allowed'},405);
  const input=await read(request);
@@ -64,7 +65,8 @@ export async function handlePasswordAuth(request,env,url,staff=null,now=Date.now
  if(existing.results.length>1||existing.results.length===1&&existing.results[0].active!==1)return json({error:'Existing manager requires account recovery'},409);
  const username=normalizeUsername(input.username),id=existing.results[0]?.id??crypto.randomUUID(),claim=crypto.randomUUID(),derived=await hashPassword(input.password),session=await sessionMaterial(now),recoveryCode=randomHex();
  const guard='EXISTS(SELECT 1 FROM auth_setup_claim WHERE singleton=1 AND claim_id=?)';
- const statements=[db.prepare('INSERT INTO auth_setup_claim(singleton,claim_id) SELECT 1,? WHERE NOT EXISTS(SELECT 1 FROM auth_setup_claim) AND NOT EXISTS(SELECT 1 FROM auth_credentials)').bind(claim)];
+ const managerState=existing.results.length?"(SELECT COUNT(*) FROM staff WHERE role='manager')=1 AND EXISTS(SELECT 1 FROM staff WHERE id=? AND role='manager' AND active=1)":"NOT EXISTS(SELECT 1 FROM staff WHERE role='manager')";
+ const statements=[db.prepare(`INSERT INTO auth_setup_claim(singleton,claim_id) SELECT 1,? WHERE NOT EXISTS(SELECT 1 FROM auth_setup_claim) AND NOT EXISTS(SELECT 1 FROM auth_credentials) AND ${managerState}`).bind(claim,...(existing.results.length?[id]:[]))];
  if(!existing.results.length)statements.push(db.prepare(`INSERT INTO staff(id,role,active) SELECT ?,'manager',1 WHERE ${guard} AND NOT EXISTS(SELECT 1 FROM staff WHERE role='manager')`).bind(id,claim));
  statements.push(db.prepare(`INSERT INTO auth_credentials(staff_id,username,password_hash,password_salt,algorithm,recovery_hash,write_nonce) SELECT ?,?,?,?,?,?,? WHERE ${guard} AND EXISTS(SELECT 1 FROM staff WHERE id=? AND role='manager' AND active=1) AND NOT EXISTS(SELECT 1 FROM auth_credentials)`).bind(id,username,derived.password_hash,derived.password_salt,derived.algorithm,await recoveryHash(recoveryCode),claim,claim,id));
  const authorized='EXISTS(SELECT 1 FROM auth_credentials WHERE staff_id=? AND write_nonce=?)',authorizedArgs=[id,claim];
@@ -121,5 +123,5 @@ export async function handlePasswordAuth(request,env,url,staff=null,now=Date.now
  if(!actor||actor.active!==1||!await verifyPassword(input.currentPassword,actor))return json({error:'Current password invalid'},401);
  const changed=await replacePassword(db,actor,input.newPassword,now,'password_changed');
  return changed?json(responseSession(changed.session,actor,{recoveryCode:changed.recoveryCode})):json({error:'Credential state changed'},409);
- }catch(error){if(String(error?.message).includes('UNIQUE constraint failed: auth_credentials.username'))return json({error:'Username unavailable'},409);return json({error:error?.message==='AUTH_KDF_BUSY'?'Authentication busy; retry shortly':'Authentication unavailable; verify server configuration',...(url.pathname==='/v1/auth/status'?{migration:previewAuthBuildState}:{})},503,{'Retry-After':'2'});}
+ }catch(error){if(String(error?.message).includes('UNIQUE constraint failed: auth_credentials.username'))return json({error:'Username unavailable'},409);return json({error:error?.message==='AUTH_KDF_BUSY'?'Authentication busy; retry shortly':'Authentication unavailable; verify server configuration',...(url.pathname==='/v1/auth/status'?{migration:previewAuthBuildState,featureMigrations:previewFeatureBuildState}:{})},503,{'Retry-After':'2'});}
 }

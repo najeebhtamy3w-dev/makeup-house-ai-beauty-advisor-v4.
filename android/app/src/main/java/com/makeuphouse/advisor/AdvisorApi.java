@@ -32,7 +32,14 @@ final class AdvisorApi {
  }
  JSONObject request(String path,JSONObject body)throws Exception{return request(body==null?"GET":"POST",path,body);}
  JSONObject request(String method,String path,JSONObject body)throws Exception{return exchange(base,method,path,body,token);}
+ JSONObject uploadProductImage(String productId,byte[] bytes,String mime)throws Exception{
+  if(productId==null||!productId.matches("[A-Za-z0-9_-]{1,80}")||bytes==null||bytes.length<1||bytes.length>ImageUploadPolicy.MAX_IMAGE_BYTES||mime==null||!mime.equals(ImageUploadPolicy.mime(bytes)))throw new IllegalArgumentException("Invalid product image upload");
+  return exchangeBytes(base,"POST","/v1/products/"+productId+"/images",bytes,mime,token);
+ }
  private static JSONObject exchange(String base,String method,String path,JSONObject body,String bearer)throws Exception{
+  return exchangeBytes(base,method,path,body==null?null:body.toString().getBytes(StandardCharsets.UTF_8),"application/json",bearer);
+ }
+ private static JSONObject exchangeBytes(String base,String method,String path,byte[] body,String contentType,String bearer)throws Exception{
   if(!path.startsWith("/v1/")||path.contains("\\")||path.contains("#")||path.contains("\r")||path.contains("\n"))throw new IllegalArgumentException("Invalid API path");
   HttpURLConnection connection=(HttpURLConnection)new URL(base+path).openConnection();
   try{
@@ -40,8 +47,8 @@ final class AdvisorApi {
    connection.setRequestMethod(method);connection.setRequestProperty("Accept","application/json");
    if(bearer!=null)connection.setRequestProperty("Authorization","Bearer "+bearer);
    if(body!=null){
-    connection.setDoOutput(true);connection.setRequestProperty("Content-Type","application/json");
-    try(OutputStream out=connection.getOutputStream()){out.write(body.toString().getBytes(StandardCharsets.UTF_8));}
+    connection.setDoOutput(true);connection.setFixedLengthStreamingMode(body.length);connection.setRequestProperty("Content-Type",contentType);
+    try(OutputStream out=connection.getOutputStream()){out.write(body);}
    }
    int status=connection.getResponseCode();if(status<200||status>=300)throw new ApiException(status);
    if(status==204)return new JSONObject();
