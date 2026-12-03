@@ -1,3 +1,4 @@
+import {researchEvidenceMapSafe} from './multisource-research.mjs';
 import {knowledgeGraphResultSafe} from './knowledge-graph.mjs';
 import {inventoryResultSafe} from './inventory.mjs';
 import {redactContact} from './privacy.mjs';
@@ -6,6 +7,10 @@ import {availableSemanticTools,executeSemanticTool,researchToolResultSafe} from 
 const omittedToolContent=JSON.stringify({status:'omitted_context_limit',limitation:'This tool result was omitted to fit the context budget. It supplies no evidence or conclusion.'});
 function criticalResult(name,output){
  switch(name){
+ case 'inspect_ingredient_knowledge':return Array.isArray(output.precautions)&&output.precautions.length>0;
+ case 'inspect_selected_formulation':return output.reviewedPrecautionCount>0;
+ case 'research_evidence_map':return output.records.some(row=>row.status!=='unreviewed');
+ case 'read_reviewed_evidence_brief':return output.conflictingEvidenceIds.length>0;
  case 'prepare_routine_review':return output.status==='needs_clarification';
  case 'assess_selected_evidence':return output.conflictEvidenceIds.length>0;
  case 'check_ingredient_interactions':return output.status==='precautions_found';
@@ -45,7 +50,7 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
  if(!Number.isSafeInteger(maxCalls)||maxCalls<1||maxCalls>4)throw new Error('Invalid stage limit');
  const priority=Array.isArray(scope.preferredTools)?scope.preferredTools:[];
  const rank=name=>priority.includes(name)?priority.indexOf(name):priority.length;
- const tools=availableSemanticTools(env,scope).sort((a,b)=>rank(a.function.name)-rank(b.function.name)),toolScope={...scope,fetcher,researchEnabled:env.RESEARCH_ENABLED==='true',inventoryEnabled:env.AI_INVENTORY_TOOLS_ENABLED==='true',memoryEnabled:env.AI_CUSTOMER_MEMORY_ENABLED==='true'},availability=new Map();
+ const tools=availableSemanticTools(env,scope).sort((a,b)=>rank(a.function.name)-rank(b.function.name)),toolScope={...scope,fetcher,ingredientDossiers:new Map(),pubmedEnabled:env.RESEARCH_PUBMED_ENABLED==='true',researchEnabled:env.RESEARCH_ENABLED==='true',inventoryEnabled:env.AI_INVENTORY_TOOLS_ENABLED==='true',memoryEnabled:env.AI_CUSTOMER_MEMORY_ENABLED==='true'},availability=new Map();
  let spent=0,interactionPrecaution=false;
  function requireCallReserve(){if(capMicro-spent<perCallReserveMicro)throw new Error('Insufficient remaining agent budget');}
  async function invoke(extra){
@@ -89,13 +94,17 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
     if(!knowledgeGraphResultSafe(output))throw Error('Unsafe knowledge graph result');
    }else if(call.function.name==='search_scientific_literature'){
     if(!researchToolResultSafe(output))throw Error('Unsafe research result');
+   }else if(call.function.name==='research_evidence_map'){
+    if(!researchEvidenceMapSafe(output))throw Error('Unsafe research map');
+   }else if(call.function.name==='find_ingredient_identity_candidates'){
+    if(!output.results.every(row=>Number.isSafeInteger(row.cid)&&row.sourceUrl==='https://pubchem.ncbi.nlm.nih.gov/compound/'+row.cid&&row.reviewStatus==='unreviewed'&&row.scope==='chemical_identity_only'))throw Error('Unsafe identity candidate result');
    }else if(redactContact(content)!==content)throw Error('Unsafe tool result');
    return {output,content};
    })();executions.set(signature,execution);}
    const {output,content}=await execution;
    if(criticalResult(call.function.name,output)){
     critical.add(call.id);
-    if(['check_ingredient_interactions','get_selected_knowledge_graph'].includes(call.function.name))interactionPrecaution=true;
+    if(['check_ingredient_interactions','get_selected_knowledge_graph','inspect_selected_formulation'].includes(call.function.name))interactionPrecaution=true;
    }
    return {role:'tool',tool_call_id:call.id,content};
   }));

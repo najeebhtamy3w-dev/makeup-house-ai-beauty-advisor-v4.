@@ -1,3 +1,8 @@
+import {lookupIngredient} from './ingredients-research.mjs';
+import {inspectIngredientKnowledge} from './deep-ingredient-knowledge.mjs';
+import {inspectSelectedFormulation} from './formulation-context.mjs';
+import {researchEvidenceMap} from './multisource-research.mjs';
+import {readReviewedEvidenceBrief} from './reviewed-evidence-brief.mjs';
 import {comparativeEvidenceContext} from './comparative-efficacy.mjs';
 import {detectEvidenceConflicts} from './evidence-conflict.mjs';
 import {getSelectedKnowledgeGraph} from './knowledge-graph.mjs';
@@ -25,6 +30,12 @@ semanticTools.push({type:'function',function:{name:'read_confirmed_product',desc
 semanticTools.push({type:'function',function:{name:'prepare_routine_review',description:'Read-only prerequisite and safety review for an unsaved cosmetic routine. Requires manager, authorized profile and explicitly selected products. No save or additional model call.',parameters:{type:'object',properties:{period:{type:'string',enum:['morning','evening','hair','scalp','general']},productIds:{type:'array',items:{type:'string'},minItems:1,maxItems:5,uniqueItems:true}},required:['period','productIds'],additionalProperties:false}}});
 semanticTools.push({type:'function',function:{name:'assess_selected_evidence',description:'Check if reviewed evidence is comparable across selected product revisions. Includes conflicts and missing evidence; never reports a winner.',parameters:{type:'object',properties:{productIds:{type:'array',items:{type:'string'},minItems:2,maxItems:5,uniqueItems:true}},required:['productIds'],additionalProperties:false}}});
 semanticTools.push({type:'function',function:{name:'assess_cosmetic_context',description:'Read-only skin, hair or scalp context for the authorized customer. Report missing and conflicting user-reported fields. No diagnosis or implicit permission.',parameters:{type:'object',properties:{domain:{type:'string',enum:['skin','hair','scalp']}},required:['domain'],additionalProperties:false}}});
+const addScienceTool=(name,description,properties)=>semanticTools.push({type:'function',function:{name,description,parameters:{type:'object',properties,required:Object.keys(properties),additionalProperties:false}}});
+addScienceTool('find_ingredient_identity_candidates','Discover unreviewed chemical identities in PubChem. Never use as verified INCI mapping or efficacy evidence.',{name:{type:'string',maxLength:120}});
+addScienceTool('inspect_ingredient_knowledge','Resolve exact reviewed INCI or curated source-backed alias, including Arabic. Return ingredient findings by scope and studied concentration, never assume product concentration.',{name:{type:'string',maxLength:120}});
+addScienceTool('inspect_selected_formulation','Inspect known functions, coverage and connected reviewed ingredient precautions for an explicitly selected product. No inferred concentration, pH or safety.',{productId:{type:'string'}});
+addScienceTool('research_evidence_map','Discover and reconcile scientific metadata across enabled sources. Use specific ingredient and outcome phrases. Discovered studies are not reviewed evidence.',{ingredient:{type:'string',maxLength:60},outcome:{type:'string',maxLength:60},design:{type:'string',enum:['any','randomized_trial','evidence_synthesis','clinical_trial','observational']}});
+addScienceTool('read_reviewed_evidence_brief','Read eligible exact reviewed statements by evidence quality and scope; disclose conflicting IDs without asserting a winner.',{productId:{type:'string'}});
 export function availableSemanticTools(env,scope={}){
  const selected=new Set(Array.isArray(scope.products)?scope.products.map(p=>p?.id).filter(id=>typeof id==='string'&&id):[]);
  const hasEvidenceScope=Array.isArray(scope.evidenceIds);
@@ -33,6 +44,10 @@ export function availableSemanticTools(env,scope={}){
  case 'assess_cosmetic_context':return typeof scope.assessCosmetic==='function';
  case 'prepare_routine_review':return typeof scope.prepareRoutine==='function';
  case 'assess_selected_evidence':return selected.size>=2&&hasEvidenceScope;
+ case 'inspect_selected_formulation':return selected.size>0;
+ case 'read_reviewed_evidence_brief':return selected.size>0&&hasEvidenceScope&&scope.evidenceIds.length>0;
+ case 'find_ingredient_identity_candidates':
+ case 'research_evidence_map':return env.RESEARCH_ENABLED==='true';
  case 'read_confirmed_product':return selected.size>0;
  case 'review_selected_product_evidence':return selected.size>0&&hasEvidenceScope&&scope.evidenceIds.length>0;
  case 'compare_selected_products':return selected.size>=2;
@@ -49,6 +64,25 @@ export async function executeSemanticTool(db,call,scope={}){
  const raw=call.function.arguments;
  if(typeof raw!=='string'||raw.length>1000)throw new Error('Invalid tool arguments');
  const args=JSON.parse(raw);
+ const name=call.function.name;
+ if(name==='research_evidence_map')return researchEvidenceMap(args,scope);
+ if(name==='find_ingredient_identity_candidates'){
+  if(scope.researchEnabled!==true||!args||Array.isArray(args)||typeof args!=='object'||Object.keys(args).length!==1||
+   typeof args.name!=='string'||redactContact(args.name)!==args.name||!/[\p{L}\p{N}]/u.test(args.name))throw Error('Invalid ingredient discovery scope');
+  const source=await lookupIngredient(args.name,scope.fetcher??fetch);
+  const results=source.slice(0,3).map(row=>({cid:row.cid,sourceUrl:row.sourceUrl,
+   formula:typeof row.formula==='string'&&/^[A-Za-z0-9+()-]{1,60}$/.test(row.formula)?row.formula:null,
+   reviewStatus:'unreviewed',scope:'chemical_identity_only'}));
+  return {results,verifiedAlias:false,limitation:'Public chemical identifiers only. Match the exact INCI identity and obtain a human review before any alias or product claim.'};
+ }
+
+ if(['inspect_ingredient_knowledge','inspect_selected_formulation','read_reviewed_evidence_brief'].includes(name)){
+  if(!args||Array.isArray(args)||typeof args!=='object'||Object.keys(args).length!==1)throw Error('Invalid scientific tool input');
+  if(name==='inspect_ingredient_knowledge')return inspectIngredientKnowledge(db,args.name,scope.ingredientDossiers);
+  if(typeof args.productId!=='string'||!args.productId)throw Error('Invalid product selection');
+  return name==='inspect_selected_formulation'?inspectSelectedFormulation(db,args.productId,scope):readReviewedEvidenceBrief(db,args.productId,scope);
+ }
+
  if(call.function.name==='assess_cosmetic_context'){
  if(typeof scope.assessCosmetic!=='function')throw Error('Cosmetic assessment not authorized');
  return scope.assessCosmetic(args);

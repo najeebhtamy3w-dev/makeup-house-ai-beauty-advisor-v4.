@@ -14,7 +14,7 @@ export function studyDesign(record){
  const design=/systematic review|meta-analysis/.test(types)?'evidence_synthesis':/randomized controlled trial/.test(types)?'randomized_trial':/clinical trial/.test(types)?'clinical_trial':/observational study/.test(types)?'observational':/case reports?/.test(types)?'case_report':/review/.test(types)?'review_unspecified':'unknown';
  return {design,qualityStatus:'not_assessed',requiresMethodologyReview:true};
 }
-export async function searchScientificLiterature(query,fetcher=fetch){
+export async function searchScientificLiterature(query,fetcher=fetch,{includeIdentifiers=false}={}){
  if(typeof query!=='string'||!query.trim()||query.length>180||/[\u0000-\u001f]/.test(query))throw new Error('Invalid query');
  const url=new URL('https://www.ebi.ac.uk/europepmc/webservices/rest/search');
  url.searchParams.set('query',query.trim());url.searchParams.set('format','json');url.searchParams.set('pageSize','10');url.searchParams.set('resultType','core');
@@ -24,7 +24,7 @@ export async function searchScientificLiterature(query,fetcher=fetch){
  return (data.resultList?.result??[]).slice(0,10).filter(x=>x&&typeof x.title==='string'&&typeof x.id==='string'&&/^[A-Za-z0-9._-]{1,80}$/.test(x.id)&&['MED','PMC'].includes(x.source)).map(x=>({
  id:x.source+':'+x.id,title:x.title.slice(0,500),abstract:typeof x.abstractText==='string'?x.abstractText.slice(0,4000):null,
  sourceUrl:'https://europepmc.org/article/'+x.source+'/'+x.id,year:x.pubYear??null,
- publicationType:x.pubType??null,...publicationFlags(x),...studyDesign(x)
+ publicationType:x.pubType??null,...publicationFlags(x),...studyDesign(x),...(includeIdentifiers?{identifiers:{doi:x.doi,pmid:x.pmid??(x.source==='MED'?x.id:null),pmcid:x.pmcid??(x.source==='PMC'?x.id:null)}}:{})
  }));
 }
 export async function handleResearch(request,env,staff,url,fetcher=fetch){

@@ -1,0 +1,24 @@
+{
+  "status": "review_packet_not_loaded",
+  "limitation": "Public chemical identity only. Arabic strings are reviewer-proposed spellings, not PubChem synonyms. No clinical efficacy, concentration or approval. Review name and source before use.",
+  "candidates": [
+    {
+      "name": "Glycerin",
+      "sourceUrl": "https://pubchem.ncbi.nlm.nih.gov/compound/753",
+      "facts": {
+        "verifiedAliases": [{"name":"Glycerol","normalized":"glycerol","sourceUrl":"https://pubchem.ncbi.nlm.nih.gov/compound/753"}],
+        "classification": "Triol"
+      },
+      "arabicReviewCandidates": ["جلسرين", "غليسرين"]
+    },
+    {
+      "name": "Niacinamide",
+      "sourceUrl": "https://pubchem.ncbi.nlm.nih.gov/compound/936",
+      "facts": {
+        "verifiedAliases": [{"name":"Nicotinamide","normalized":"nicotinamide","sourceUrl":"https://pubchem.ncbi.nlm.nih.gov/compound/936"}],
+        "classification": "Pyridinecarboxamide"
+      },
+      "arabicReviewCandidates": ["نياسيناميد", "نيكوتيناميد"]
+    }
+  ]
+}

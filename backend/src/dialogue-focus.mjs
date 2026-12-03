@@ -13,11 +13,11 @@ const cues={
 };
 const priorities={
  skin:['assess_cosmetic_context','lookup_verified_ingredient','search_general_knowledge'],hair:['assess_cosmetic_context','lookup_verified_ingredient','search_general_knowledge'],
- scalp:['assess_cosmetic_context','lookup_verified_ingredient','search_general_knowledge'],ingredients:['lookup_verified_ingredient','read_confirmed_product'],
- formulation:['check_ingredient_interactions','get_selected_knowledge_graph'],product:['read_confirmed_product','search_verified_products'],
+ scalp:['assess_cosmetic_context','lookup_verified_ingredient','search_general_knowledge'],ingredients:['inspect_ingredient_knowledge','lookup_verified_ingredient','read_confirmed_product'],
+ formulation:['inspect_selected_formulation','check_ingredient_interactions','get_selected_knowledge_graph'],product:['read_confirmed_product','search_verified_products'],
  comparison:['assess_selected_evidence','compare_selected_products','review_selected_product_evidence'],routine:['prepare_routine_review','check_ingredient_interactions','read_confirmed_product'],
- safety:['check_ingredient_interactions','read_confirmed_product'],research:['search_scientific_literature','review_selected_product_evidence'],
- evidence:['review_selected_product_evidence','get_selected_knowledge_graph'],inventory:['check_local_availability'],
+ safety:['check_ingredient_interactions','read_confirmed_product'],research:['research_evidence_map','search_scientific_literature','review_selected_product_evidence'],
+ evidence:['read_reviewed_evidence_brief','review_selected_product_evidence','get_selected_knowledge_graph'],inventory:['check_local_availability'],
  vision:['read_confirmed_product','search_verified_products'],memory:['retrieve_customer_memory']
 };
 function answerText(body){
