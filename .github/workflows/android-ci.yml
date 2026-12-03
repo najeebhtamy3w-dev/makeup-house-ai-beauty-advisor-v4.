@@ -1,4 +1,4 @@
-name: Android debug build
+name: Android validation — APK build frozen
 on:
   push:
     paths: ['android/**', '.github/workflows/android-ci.yml']
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  build:
+  validate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,23 +17,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+      - name: Compile, unit test and lint without packaging
         working-directory: android
-      - name: Record APK provenance
-        working-directory: android/app/build/outputs/apk/debug
+        run: gradle --no-daemon :app:compileDebugJavaWithJavac :app:processDebugResources :app:testDebugUnitTest :app:lintDebug
+      - name: Enforce owner APK freeze
+        if: always()
         run: |
-          sha256sum app-debug.apk > APK_SHA256.txt
-          git rev-parse HEAD > APK_COMMIT.txt
-          stat --format=%s app-debug.apk > APK_SIZE_BYTES.txt
-          signing_tool=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
-          "$signing_tool" verify --verbose --print-certs app-debug.apk > APK_SIGNATURE.txt
-          package_tool=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
-          "$package_tool" dump badging app-debug.apk > APK_PACKAGE.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: makeup-house-advisor-debug
-          path: |
-            android/app/build/outputs/apk/debug/*.apk
-            android/app/build/outputs/apk/debug/APK_*.txt
-            android/app/build/outputs/apk/debug/output-metadata.json
-          if-no-files-found: error
+          if find android -type f \( -name '*.apk' -o -name '*.aab' \) -print -quit | grep -q .; then
+            echo 'Owner build freeze violated: packaged Android artifact found'
+            exit 1
+          fi
