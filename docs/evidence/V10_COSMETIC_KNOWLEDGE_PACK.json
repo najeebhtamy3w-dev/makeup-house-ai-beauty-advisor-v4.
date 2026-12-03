@@ -1,0 +1,151 @@
+{
+  "schema": 1,
+  "id": "mh-cosmetic-curated",
+  "version": "1.0.0",
+  "ingredients": [
+    {
+      "key": "glycerin",
+      "name": "Glycerin",
+      "identitySource": {
+        "kind": "pubchem_identity",
+        "url": "https://pubchem.ncbi.nlm.nih.gov/compound/753"
+      },
+      "arabicLabels": [
+        "جلسرين",
+        "غليسرين"
+      ],
+      "englishAliases": [
+        "Glycerol"
+      ],
+      "functions": [
+        {
+          "name": "humectant",
+          "source": {
+            "kind": "pubmed_study",
+            "url": "https://pubmed.ncbi.nlm.nih.gov/18498456/"
+          }
+        }
+      ],
+      "findings": [
+        {
+          "source": {
+            "kind": "pubmed_study",
+            "url": "https://pubmed.ncbi.nlm.nih.gov/18498456/"
+          },
+          "statement": "في دراسة صغيرة على جلد سليم، زاد قياس الترطيب للتركيبة المختبرة مقابل قاعدتها، ولم يثبت أثر على فقد الماء عبر الجلد أو حساسية التهيج.",
+          "scope": "formulation_study"
+        }
+      ]
+    },
+    {
+      "key": "niacinamide",
+      "name": "Niacinamide",
+      "identitySource": {
+        "kind": "pubchem_identity",
+        "url": "https://pubchem.ncbi.nlm.nih.gov/compound/936"
+      },
+      "arabicLabels": [
+        "نياسيناميد"
+      ],
+      "englishAliases": [
+        "Nicotinamide"
+      ],
+      "functions": [],
+      "findings": [
+        {
+          "source": {
+            "kind": "pubmed_study",
+            "url": "https://pubmed.ncbi.nlm.nih.gov/22206073/"
+          },
+          "statement": "قارنت تجربتان مرطبات جسم مختلفة؛ أفادت النتائج بتحسن جفاف الجلد للتركيبتين المختبرتين المحتويتين على النياسيناميد والجلسرين، دون عزل أثر أحد المكونات.",
+          "scope": "formulation_study"
+        }
+      ]
+    },
+    {
+      "key": "urea",
+      "name": "Urea",
+      "identitySource": {
+        "kind": "pubchem_identity",
+        "url": "https://pubchem.ncbi.nlm.nih.gov/compound/1176"
+      },
+      "arabicLabels": [
+        "يوريا"
+      ],
+      "englishAliases": [],
+      "functions": [
+        {
+          "name": "humectant",
+          "source": {
+            "kind": "pubmed_study",
+            "url": "https://pubmed.ncbi.nlm.nih.gov/24786192/"
+          }
+        }
+      ],
+      "findings": [
+        {
+          "source": {
+            "kind": "pubmed_study",
+            "url": "https://pubmed.ncbi.nlm.nih.gov/24786192/"
+          },
+          "statement": "في اختبار قصير على ساعد متطوعين أصحاء، تغير الترطيب مع اليوريا والجلسرين ضمن تركيبات مائية موضوعة تحت تغطية؛ لا يعمم على كل تركيبة.",
+          "scope": "formulation_study"
+        }
+      ]
+    },
+    {
+      "key": "allantoin",
+      "name": "Allantoin",
+      "identitySource": {
+        "kind": "pubchem_identity",
+        "url": "https://pubchem.ncbi.nlm.nih.gov/compound/204"
+      },
+      "arabicLabels": [
+        "ألانتوين",
+        "الانتوين"
+      ],
+      "englishAliases": [],
+      "functions": [],
+      "findings": []
+    },
+    {
+      "key": "dexpanthenol",
+      "name": "Dexpanthenol",
+      "identitySource": {
+        "kind": "pubchem_identity",
+        "url": "https://pubchem.ncbi.nlm.nih.gov/compound/131204"
+      },
+      "arabicLabels": [
+        "ديكسبانثينول"
+      ],
+      "englishAliases": [
+        "D-Panthenol"
+      ],
+      "functions": [],
+      "findings": []
+    },
+    {
+      "key": "salicylic-acid",
+      "name": "Salicylic Acid",
+      "identitySource": {
+        "kind": "pubchem_identity",
+        "url": "https://pubchem.ncbi.nlm.nih.gov/compound/338"
+      },
+      "arabicLabels": [
+        "حمض الساليسيليك"
+      ],
+      "englishAliases": [],
+      "functions": [],
+      "findings": [
+        {
+          "source": {
+            "kind": "sccs_opinion",
+            "url": "https://health.ec.europa.eu/publications/salicylic-acid-cas-no-69-72-7-ec-no-200-712-3_en"
+          },
+          "statement": "رأي لجنة SCCS قيّم استعمالات تجميلية وشروط تعرض محددة. لا يثبت ملاءمة أي منتج أو تركيز غير معلوم، ولم يقيّم الاستعمال في البخاخات.",
+          "scope": "regulatory_statement"
+        }
+      ]
+    }
+  ]
+}

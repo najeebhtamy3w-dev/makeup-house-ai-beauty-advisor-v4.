@@ -14,6 +14,11 @@ const decode=row=>{
 const draftLimitation='Reviewed catalog knowledge, not independent verification. A cited study concentration is not the concentration of a finished product.';
 function project(row,match,alias){
  const facts=row.facts;
+ const packaged=facts.curatedPack?.id==='mh-cosmetic-curated'&&typeof facts.curatedPack.version==='string'&&/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(facts.curatedPack.version);
+ const provenance=packaged?{packId:facts.curatedPack.id,version:facts.curatedPack.version,identityScope:'chemical_identity_not_regulatory_approval',
+  functionSources:(Array.isArray(facts.functionSources)?facts.functionSources:[]).slice(0,4)
+   .filter(v=>v&&functions.has(v.name)&&typeof v.url==='string'&&v.url.length<=180&&publicHttps(v.url))
+   .slice(0,2).map(v=>({function:v.name,sourceUrl:publicHttps(v.url)}))}:null;
  const claims=key=>(Array.isArray(facts[key])?facts[key]:[]).slice(0,8)
   .filter(v=>v&&safeText(v.text,220)&&publicHttps(v.sourceUrl)).slice(0,2)
   .map(v=>({text:v.text,sourceUrl:publicHttps(v.sourceUrl)}));
@@ -22,7 +27,7 @@ function project(row,match,alias){
    (v.concentrationPercent==null||typeof v.concentrationPercent==='number'&&Number.isFinite(v.concentrationPercent)&&v.concentrationPercent>=0&&v.concentrationPercent<=100))
   .slice(0,3).map(v=>({statement:v.statement,scope:v.scope,sourceUrl:publicHttps(v.sourceUrl),concentrationPercent:v.concentrationPercent??null}));
  return {status:'reviewed_record',identity:{id:row.id,inci:row.inci_name,source:publicHttps(row.source_url),match,...(alias?{alias:alias.name,aliasSource:publicHttps(alias.sourceUrl)}:{})},
-  classification:safeText(facts.classification,100)?facts.classification:null,
+  ...(provenance?{provenance}:{}),classification:safeText(facts.classification,100)?facts.classification:null,
   functions:[...new Set(Array.isArray(facts.cosmeticFunctions)?facts.cosmeticFunctions.filter(v=>functions.has(v)):[])].slice(0,6),
   mechanisms:claims('mechanisms'),findings,precautions:claims('precautions'),productConcentration:null,limitation:draftLimitation};
 }
