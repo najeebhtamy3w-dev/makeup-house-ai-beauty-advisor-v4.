@@ -32,7 +32,7 @@ final class CustomerMemoryScreen {
  }
  private Map<String,Item> read(JSONObject response)throws JSONException {
   JSONArray active=response.getJSONArray("memories"),deleted=response.getJSONArray("deleted");
-  if(active.length()+deleted.length>KEYS.length||response.optBoolean("scientificVerified",true))throw new JSONException("Invalid memory response");
+  if(active.length()+deleted.length()>KEYS.length||response.optBoolean("scientificVerified",true))throw new JSONException("Invalid memory response");
   Map<String,Item> out=new HashMap<>();
   for(int group=0;group<2;group++){
    JSONArray rows=group==0?active:deleted;

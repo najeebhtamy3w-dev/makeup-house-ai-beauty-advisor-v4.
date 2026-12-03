@@ -1,3 +1,4 @@
+import {handleCustomerErasure} from './customer-erasure.mjs';
 import {handleAIRoutines} from './ai-routines.mjs';
 import {handleCustomerMemory} from './customer-memory.mjs';
 import {handleVision} from './vision.mjs';
@@ -51,6 +52,7 @@ export default {async fetch(request,env){
  const ingredientImport=await handleIngredientImport(request,env,staff,url);if(ingredientImport)return ingredientImport;
  const ingredientAdmin=await handleIngredientAdmin(request,env,staff,url);if(ingredientAdmin)return ingredientAdmin;
  const consultationResponse=await handleConsultations(request,env,staff,url);if(consultationResponse)return consultationResponse;
+ const erasureResponse=await handleCustomerErasure(request,env,staff,url);if(erasureResponse)return erasureResponse;
  const customerResponse=await handleCustomers(request,env,staff,url);if(customerResponse)return customerResponse;
  const sessionResponse=await handleSessions(request,env,staff,url);if(sessionResponse)return sessionResponse;
  const staffResponse=await handleStaff(request,env,staff,url);if(staffResponse)return staffResponse;
