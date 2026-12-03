@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {verifyProviderRequestBudget,BudgetPreflightError} from '../src/provider-request-budget.mjs';
+const env={OPENROUTER_API_KEY:'runtime-test-secret',OPENROUTER_MODEL:'openai/gpt-4.1-mini'};
+const request={instructions:'scientific advisor',input:'بشرتي دهنية',maxOutputTokens:512};
+function fixture(change={}){
+ const key={limit:1,limit_remaining:0.9,usage:0.1,limit_reset:null,include_byok_in_limit:true,workspace_id:'test-workspace',expires_at:null,...change.key};
+ const endpoint={model_id:env.OPENROUTER_MODEL,context_length:10000,max_prompt_tokens:8192,max_completion_tokens:2048,tag:'openai',supported_parameters:['max_tokens','tools'],pricing:{prompt:'0.0000004',completion:'0.0000016',request:'0',image:'0'},...change.endpoint};
+ const data={id:env.OPENROUTER_MODEL,architecture:{output_modalities:['text']},endpoints:[endpoint],...change.model};
+ const calls=[];
+ const fetcher=async(url,options)=>{
+ calls.push({url,options});
+ assert.equal(options.method,'GET');assert.equal(options.redirect,'error');assert.equal(options.headers.Authorization,'Bearer runtime-test-secret');assert.ok(options.signal instanceof AbortSignal);assert.equal(options.body,undefined);
+ if(change.error)throw new Error('upstream echoed runtime-test-secret');
+ if(change.status)return new Response('runtime-test-secret',{status:change.status});
+ const result=url.endsWith('/key')?{data:key}:url.includes('/byok?')?(change.byok??{data:[],total_count:0}):{data};
+ return Response.json(result);
+ };
+ return {calls,fetcher,endpoint};
+}
+async function run(change={},options={},req=request){const f=fixture(change);return {result:await verifyProviderRequestBudget(env,req,{reservedMicro:100000,maxCalls:2,fetcher:f.fetcher,...options}),...f};}
+const rejects=(fn,code)=>assert.rejects(fn,e=>e instanceof BudgetPreflightError&&e.code===code&&!e.message.includes('runtime-test-secret'));
+test('reads only exact authenticated metadata paths, full-context cost and transport ceilings; does not authorize paid generation',async()=>{
+ const {result:r,calls}=await run();
+ assert.deepEqual(calls.map(c=>c.url),['https://openrouter.ai/api/v1/key','https://openrouter.ai/api/v1/byok?workspace_id=test-workspace&limit=1','https://openrouter.ai/api/v1/models/openai/gpt-4.1-mini/endpoints']);
+ // Price cap rounds 0.4 USD/M up to 1; completion 1.6 up to 2.
+ assert.equal(r.promptTokenBound,8192);assert.equal(r.perCallWorstCaseMicro,9216);assert.equal(r.worstCaseMicro,18432);
+ assert.equal(r.paidCallAllowed,false);assert.equal(r.blockedReason,'PLUGIN_SETTINGS_UNVERIFIED');assert.equal(r.body,undefined);
+ assert.deepEqual(r.proposedBody.provider,{only:['openai'],allow_fallbacks:false,require_parameters:true,data_collection:'deny',max_price:{prompt:1,completion:2,request:0,image:0}});
+ assert.equal(r.proposedBody.n,1);assert.equal(r.proposedBody.max_tokens,512);assert.equal(r.proposedBody.stream,false);
+ assert.ok(!JSON.stringify(r).includes('runtime-test-secret'));assert.ok(!JSON.stringify(r).includes('test-workspace'));
+});
+test('uses highest context and rates across endpoint variants, never cheapest catalog price',async()=>{
+ const f=fixture();const expensive={...f.endpoint,tag:'openai/variant',max_prompt_tokens:9000,pricing:{prompt:'0.0000031',completion:'0.00000401',request:'0',image:'0'}};
+ const {result}=await run({model:{endpoints:[f.endpoint,expensive]}});
+ assert.equal(result.worstCaseMicro,2*(9000*4+512*5));
+ assert.deepEqual(result.proposedBody.provider.only,['openai','openai/variant']);
+});
+test('blocks entire multi-call plan before generation if reservation or provider remaining is insufficient',async()=>{
+ await rejects(()=>run({}, {reservedMicro:18431}),'WORST_CASE_EXCEEDS_BUDGET');
+ await rejects(()=>run({key:{limit_remaining:0.001,usage:0.999}}),'WORST_CASE_EXCEEDS_BUDGET');
+ await rejects(()=>run({endpoint:{context_length:1000000,max_prompt_tokens:1000000}}),'WORST_CASE_EXCEEDS_BUDGET');
+});
+test('rejects unverified, recurring, excessive or inconsistent provider budgets',async()=>{
+ for(const key of [{limit:null},{limit:1.000001},{limit_reset:'monthly'},{limit_reset:undefined},{include_byok_in_limit:false},{limit_remaining:NaN},{limit_remaining:1.1},{usage:0.2},{expires_at:'invalid'},{expires_at:'2020-01-01'}])await rejects(()=>run({key}),'KEY_BUDGET_UNVERIFIED');
+});
+test('blocks unknown workspace, any BYOK and incomplete inventory; no zero-usage bypass',async()=>{
+ await rejects(()=>run({key:{workspace_id:undefined,byok_usage:0}}),'BYOK_CONFIGURATION_UNVERIFIED');
+ for(const byok of [{data:[{disabled:true}],total_count:1},{data:[],total_count:1},{data:[]}])await rejects(()=>run({byok}),'BYOK_CONFIGURATION_UNVERIFIED');
+});
+test('images, embedded image transcripts and server tools cannot pass text-only bounds',async()=>{
+ await rejects(()=>run({}, {},{...request,imageInputs:['data:image/png;base64,YQ==']}),'IMAGE_PRICING_UNVERIFIED');
+ await rejects(()=>run({}, {},{...request,toolMessages:[{role:'assistant',content:[{type:'image_url'}]}]}),'REQUEST_INVALID');
+ await rejects(()=>run({}, {},{...request,tools:[{type:'openrouter:web_search'}]}),'REQUEST_UNSUPPORTED');
+ await rejects(()=>run({}, {},{...request,plugins:[]}),'REQUEST_UNSUPPORTED');
+});
+test('refuses missing/unknown/nonzero ancillary or malformed pricing without rounding down',async()=>{
+ for(const pricing of [{prompt:'0.1',completion:'0.1'}, {prompt:'0',completion:'0',request:'0.01',image:'0'},{prompt:'1e-8',completion:'0',request:'0',image:'0'},{prompt:'0',completion:'0',request:'0',image:'0',reasoning:'0.01'},{prompt:0,completion:'0',request:'0',image:'0'}])await rejects(()=>run({endpoint:{pricing}}),'PRICING_UNVERIFIED');
+});
+test('refuses wrong model, missing limits, unsupported output/tool bounds and model aliases',async()=>{
+ await rejects(()=>run({model:{id:'another/model'}}),'MODEL_METADATA_UNVERIFIED');
+ for(const endpoint of [{max_prompt_tokens:null},{max_completion_tokens:100},{supported_parameters:[]},{context_length:1},{tag:'invalid tag'}])await rejects(()=>run({endpoint}),'MODEL_METADATA_UNVERIFIED');
+ const f=fixture();await rejects(()=>verifyProviderRequestBudget({...env,OPENROUTER_MODEL:'openai/gpt-4.1-mini:online'},request,{reservedMicro:10000,fetcher:f.fetcher}),'PROVIDER_CONFIGURATION_UNVERIFIED');assert.equal(f.calls.length,0);
+});
+test('bounds cover all tool schema and tool transcript, not merely user text',async()=>{
+ const req={...request,tools:[{type:'function',function:{name:'lookup',parameters:{type:'object',properties:{}}}}],toolMessages:[{role:'assistant',content:null,tool_calls:[{id:'one',type:'function',function:{name:'lookup',arguments:'{}'}}]},{role:'tool',tool_call_id:'one',content:'x'.repeat(10000)}]};
+ const {result}=await run({}, {},req);assert.equal(result.worstCaseMicro,18432);assert.equal(result.proposedBody.messages.length,4);
+ await rejects(()=>run({endpoint:{supported_parameters:['max_tokens']}},{},req),'MODEL_METADATA_UNVERIFIED');
+});
+test('rejects unbounded call counts and local reservations before metadata; no true flag bypass',async()=>{
+ for(const options of [{reservedMicro:0},{reservedMicro:1000001},{maxCalls:5},{maxCalls:1.5}])await rejects(()=>run({},options),'LOCAL_RESERVATION_UNVERIFIED');
+ const f=fixture();await rejects(()=>verifyProviderRequestBudget(env,{...request,providerVerified:true},{reservedMicro:100000,fetcher:f.fetcher}),'REQUEST_UNSUPPORTED');assert.equal(f.calls.length,0);
+});
+test('upstream HTTP/network failures are sanitized; no paid retry or raw upstream body',async()=>{
+ for(const change of [{status:403},{status:429},{error:true}]){const f=fixture(change);await rejects(()=>verifyProviderRequestBudget(env,request,{reservedMicro:100000,fetcher:f.fetcher}),'PROVIDER_METADATA_UNAVAILABLE');assert.equal(f.calls.length,1);}
+});
+test('copies the exact request before asynchronous metadata reads',async()=>{
+ const f=fixture(),req={...request};const p=verifyProviderRequestBudget(env,req,{reservedMicro:100000,fetcher:f.fetcher});req.input='changed';const r=await p;assert.equal(r.proposedBody.messages[1].content,request.input);
+});
+
+test('manager request-budget inspection is wired, read-only and sanitized when blocked',async()=>{const {handleBudgetStatus}=await import('../src/budget-status.mjs');const url=new URL('https://test/v1/runtime/ai-request-budget'),r=new Request(url);assert.equal((await handleBudgetStatus(r,{}, {role:'employee'},url,()=>{assert.fail('forbidden metadata call');})).status,403);const response=await handleBudgetStatus(r,{}, {role:'manager'},url);assert.equal(response.status,200);const data=await response.json();assert.equal(data.paidCallAllowed,false);assert.equal(data.status,'BLOCKED');assert.equal(data.reason,'PROVIDER_CONFIGURATION_UNVERIFIED');assert.ok(!JSON.stringify(data).includes('runtime-test-secret'));});

@@ -21,3 +21,7 @@ CI Android الأول كشفJSONArray.lengthفيCustomerMemoryScreen؛ صُحح�
 CI للحارس المسبق في0f0b9a6: Android47031635000PASS وBackend47031634985PASS. اختبارات الحذف الموسعة8/8PASS: تغير ملف العميل أو إلغاء الجلسة مباشرة قبل المعاملة يمنعان الحذف دون آثار جزئية. لا APK/AAB ولا استدعاءات مدفوعة. نقطة الاستئناف التالية: استكمال Fixtures القبول الاصطناعية ومراجعة عقد الموافقة في المسارات التي لا تستخدم الذاكرة، ثم بقية التكاملات المدرجة؛ لا إعادة اختبار الوحدات الناجحة دون تغيير.
 
 وصل نص V12.3 القسم14 وحُفظ دون إسقاط شروطه. استُكمل شرط موافقة سحابية مستقل عن ميزة الذاكرة: consent audit epoch +profile +active actor تُفحص قبل الاستدعاء والحفظ والعرض، والحفظ مشروط ذريًا. اختبارات فعلية SQLite تكشف سحب/إعادةمنح الموافقة مع تعطيل الذاكرة وسباق الحفظ وتعطيل المدير؛ لا Cloud paid calls.
+
+دفعة CameraX/Offline/Profile: تصوير خاص عبرCameraX وإزالةmetadata/تنظيفcache، إنشاءوتعديلملفالعميل(8حقولتجميلية)، معرفةمنتجاتموثقةمشفرةKeystore/AES-GCMبحد100منتج/2MB دونPIIأوAIanswers، lease8h/samebootومنعclockrollbackوانتهاءالجلسة. 9JUnitسياسةجديدة تنتظرAndroidCI، ولااختبارهاتفعلي. Backend445/445PASS.
+
+أضيفGET/v1/runtime/ai-request-budget للمدير: تشخيصread-onlyللـkeycap/BYOK/endpointpricingوworst-case؛ يعيدBLOCKEDعندغيابالإثباتولايفعّلالتوليد. إشكالeffectiveaccountplugins/PreventoverridesوإمكانيةBYOKيتطلبانإثباتإعداداتالمزود؛ لايزالميثاقالحدالماليالصارمPARTIALولاpaidcalls. APIkey/sessioncredentialsلمتدخلGit. عدد445يمثلاختباراتالكود،وليسنتيجةجودةGPT. لاAPKجديد.

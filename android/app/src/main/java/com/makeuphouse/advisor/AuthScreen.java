@@ -17,7 +17,7 @@ final class AuthScreen {
  interface Host {
   void request(String path,String setupToken,JSONObject body,Result result);
   void authenticated(JSONObject response)throws Exception;
-  boolean busy(); boolean hasStoredSession(); void retryStoredSession();
+  boolean busy(); boolean hasStoredSession(); void retryStoredSession();boolean offlineAvailable();void showOffline();
  }
  private final Activity activity;
  private final LinearLayout content;
@@ -40,6 +40,7 @@ final class AuthScreen {
   EditText username=field("اسم المستخدم",false,64),password=field("كلمة المرور",true,128);
   button("تسجيل الدخول الآمن",()->{String name=username.getText().toString(),pass=password.getText().toString();if(!validLogin(name,pass))return;password.setText("");try{host.request("/v1/auth/login",null,credentials(name,pass),host::authenticated);}catch(JSONException e){status.setText("تعذر تجهيز بيانات الدخول");}});
   if(host.hasStoredSession())button("إعادة اتصال الجلسة المحفوظة",host::retryStoredSession);
+  if(host.offlineAvailable())button("معرفة المنتجات المحفوظة دون اتصال",host::showOffline);
   button("استعادة الحساب",this::showRecovery);
   button("إعداد المدير لأول مرة",()->{if(!statusKnown){checkStatus(true);return;}if(!setupRequired){status.setText("إعداد المدير اكتمل؛ استخدم تسجيل الدخول أو الاستعادة");return;}if(!bootstrapAvailable){status.setText("التهيئة غير جاهزة في الخادم؛ يلزم تفعيل تهيئة المالك الآمنة");return;}showSetup();});
   button("التحقق من جاهزية تسجيل الدخول",()->checkStatus(false));

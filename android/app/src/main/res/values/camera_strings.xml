@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_product_instruction">صوّر عبوة منتج واحد أو ملصق المكونات بوضوح. تجنب الوجوه وأي بيانات شخصية؛ ستراجع الصورة قبل رفعها.</string>
+    <string name="camera_preview_description">معاينة الكاميرا الخلفية لعبوة المنتج</string>
+    <string name="camera_starting">جارٍ تجهيز الكاميرا…</string>
+    <string name="camera_ready">ثبّت الهاتف واجعل النص واضحًا دون انعكاسات.</string>
+    <string name="camera_capture">التقاط</string>
+    <string name="camera_cancel">إلغاء</string>
+    <string name="camera_torch_off">إضاءة: إيقاف</string>
+    <string name="camera_torch_on">إضاءة: تشغيل</string>
+    <string name="camera_capturing">جارٍ حفظ الصورة مؤقتًا…</string>
+    <string name="camera_unavailable">تعذر تشغيل الكاميرا الخلفية. يمكنك العودة واختيار صورة من الملفات.</string>
+    <string name="camera_permission_required">يلزم إذن الكاميرا للتصوير؛ اختيار صورة من الملفات لا يحتاج هذا الإذن.</string>
+    <string name="camera_capture_failed">لم تُحفظ صورة صالحة. ثبّت الهاتف وحاول مجددًا.</string>
+    <string name="camera_photo_too_large">الصورة أكبر من الحد المسموح. حاول بإضاءة أفضل أو اختر صورة أصغر.</string>
+    <string name="camera_no_flash">هذا الجهاز لا يتيح إضاءة مستمرة لهذه الكاميرا.</string>
+    <string name="camera_torch_failed">تعذر تغيير إضاءة الكاميرا.</string>
+</resources>

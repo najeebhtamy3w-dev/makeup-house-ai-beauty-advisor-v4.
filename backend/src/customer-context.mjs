@@ -9,7 +9,7 @@ export async function customerContext(db,staff,id){
  let raw;try{raw=JSON.parse(row.cosmetic_profile_json??'{}');}catch{return {error:503};}
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return {error:503};
  const profile={};
- for(const k of ['skin_type','hair_type','goals','reported_sensitivities','current_products']){
+ for(const k of ['skin_type','hair_type','scalp_characteristics','goals','reported_sensitivities','reported_reactions','current_products','preferences']){
  if(raw[k]===undefined)continue;
  if(typeof raw[k]!=='string'||raw[k].length>500)return {error:503};
  profile[k]=redactContact(raw[k]);

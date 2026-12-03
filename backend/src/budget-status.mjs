@@ -1,7 +1,16 @@
+import {verifyProviderRequestBudget,BudgetPreflightError} from './provider-request-budget.mjs';
 const ceiling=1000000; // Existing owner authorization: USD 1 for real acceptance testing.
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 const money=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&Number.isSafeInteger(Math.ceil(x*1000000));
 export async function handleBudgetStatus(request,env,staff,url,fetcher=fetch){
+ if(url.pathname==='/v1/runtime/ai-request-budget'){
+ if(staff.role!=='manager')return json({error:'Forbidden'},403);
+ if(request.method!=='GET')return json({error:'Method not allowed'},405);
+ try{
+ const plan=await verifyProviderRequestBudget(env,{instructions:'Read-only request-budget inspection; no generation.',input:'',maxOutputTokens:512},{reservedMicro:Number(env.AI_REQUEST_RESERVE_MICRO),maxCalls:env.AI_AGENT_TOOLS_ENABLED==='true'?2:1,fetcher});
+ return json({status:'BLOCKED',paidCallAllowed:false,reason:plan.blockedReason,worstCaseMicro:plan.worstCaseMicro,perCallWorstCaseMicro:plan.perCallWorstCaseMicro,promptTokenBound:plan.promptTokenBound,maxCalls:plan.maxCalls,limitations:plan.limitations});
+ }catch(error){return json({status:'BLOCKED',paidCallAllowed:false,reason:error instanceof BudgetPreflightError?error.code:'PROVIDER_BUDGET_INSPECTION_UNAVAILABLE',limitation:'Read-only diagnostics; this response does not authorize or execute paid inference.'});}
+ }
  if(url.pathname!=='/v1/runtime/ai-budget')return null;
  if(staff.role!=='manager')return json({error:'Forbidden'},403);
  if(request.method!=='GET')return json({error:'Method not allowed'},405);

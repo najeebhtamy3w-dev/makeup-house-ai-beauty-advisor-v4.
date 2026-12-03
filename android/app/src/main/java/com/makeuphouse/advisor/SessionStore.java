@@ -15,6 +15,8 @@ import org.json.JSONObject;
 
 final class SessionStore {
  static final Object LOCK=new Object();
+ private static volatile long revision;
+ static long revision(){return revision;}
  private static final String ALIAS="mh_advisor_session_v1";
  private final SharedPreferences prefs;
  SessionStore(Context context){prefs=context.getSharedPreferences("private_session",Context.MODE_PRIVATE);}
@@ -32,6 +34,7 @@ final class SessionStore {
   Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,key());
   String value=Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP)+":"+Base64.encodeToString(cipher.doFinal(plain.getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP);
   if(!prefs.edit().putString("encrypted",value).commit())throw new IllegalStateException("Session storage failed");
+  revision++;
  }}
  Record load()throws Exception{synchronized(LOCK){
   String value=prefs.getString("encrypted",null);if(value==null)return null;
@@ -44,6 +47,6 @@ final class SessionStore {
   if(!token.matches("[A-Za-z0-9_-]{43,128}")||expiresAt<=0)throw new IllegalStateException("Invalid session storage");
   return new Record(token,expiresAt);
  }}
- void clear(){synchronized(LOCK){prefs.edit().clear().commit();}}
+ void clear(){synchronized(LOCK){prefs.edit().clear().commit();revision++;}}
  void clearIfToken(String expected){synchronized(LOCK){try{Record record=load();if(record!=null&&record.token.equals(expected))clear();}catch(Exception ignored){/* Do not remove an unrecognized concurrent session. */}}}
 }

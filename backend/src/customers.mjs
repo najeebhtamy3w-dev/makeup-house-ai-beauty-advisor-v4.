@@ -2,7 +2,7 @@ const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Cont
 export function validateCustomer(x){
  if(!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).some(k=>!['name','phone','contactConsent','profile'].includes(k)))return null;
  if(typeof x.name!=='string'||!x.name.trim()||x.name.length>150||typeof x.phone!=='string'||!/^\+?[0-9]{7,15}$/.test(x.phone)||typeof x.contactConsent!=='boolean')return null;
- const profile=x.profile??{};if(typeof profile!=='object'||Array.isArray(profile)||Object.keys(profile).some(k=>!['skin_type','hair_type','goals','reported_sensitivities','current_products'].includes(k)))return null;
+ const profile=x.profile??{};if(typeof profile!=='object'||Array.isArray(profile)||Object.keys(profile).some(k=>!['skin_type','hair_type','scalp_characteristics','goals','reported_sensitivities','reported_reactions','current_products','preferences'].includes(k)))return null;
  if(Object.values(profile).some(v=>typeof v!=='string'||v.length>500))return null;
  return {name:x.name.trim(),phone:x.phone,consent:x.contactConsent?1:0,profile:JSON.stringify(profile)};
 }

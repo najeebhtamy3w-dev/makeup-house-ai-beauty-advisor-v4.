@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:layoutDirection="rtl" android:fitsSystemWindows="true"
+    android:background="#FFF8EE" android:padding="12dp">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/camera_product_instruction" android:textColor="#70263E"
+        android:textSize="17sp" android:padding="8dp"/>
+    <androidx.camera.view.PreviewView android:id="@+id/camera_preview"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:contentDescription="@string/camera_preview_description"/>
+    <TextView android:id="@+id/camera_status" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:padding="8dp"
+        android:text="@string/camera_starting" android:textColor="#30272A"
+        android:accessibilityLiveRegion="polite"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:layoutDirection="ltr">
+        <Button android:id="@+id/camera_capture" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="@string/camera_capture" android:enabled="false"/>
+        <Button android:id="@+id/camera_torch" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="@string/camera_torch_off" android:enabled="false"/>
+        <Button android:id="@+id/camera_cancel" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="@string/camera_cancel"/>
+    </LinearLayout>
+</LinearLayout>

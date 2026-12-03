@@ -24,7 +24,7 @@ async function read(request){
 function profileFrom(row){
  let profile;try{profile=JSON.parse(row.cosmetic_profile_json??'{}');}catch{return null;}
  if(!profile||typeof profile!=='object'||Array.isArray(profile))return null;
- const allowed=['skin_type','hair_type','goals','reported_sensitivities','current_products'];
+ const allowed=['skin_type','hair_type','scalp_characteristics','goals','reported_sensitivities','reported_reactions','current_products','preferences'];
  for(const key of allowed)if(profile[key]!==undefined&&(typeof profile[key]!=='string'||profile[key].length>500))return null;
  return Object.fromEntries(allowed.filter(key=>profile[key]!==undefined).map(key=>[key,profile[key]]));
 }

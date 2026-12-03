@@ -45,8 +45,9 @@ final class VisionScreen {
  }
  private void showSelection(){
   if(productId==null)return;content.removeAllViews();text("صور العبوة وقراءة الملصق");text(productName+"\nإصدار المنتج: "+productRevision);
-  text("اختر صور عبوة منتج واحد فقط، دون أشخاص أو بيانات عميل. تُزال البيانات الوصفية ويُعاد ترميز الصورة بصيغة JPEG مع إبقاء أبعادها؛ راجع المعاينة قبل الرفع. الحد: 3 صور، 2MB للصورة بعد المعالجة، و4MB للمجموعة. لا تُحفظ الصور في ملفات التطبيق.");
+  text("اختر صور عبوة منتج واحد فقط، دون أشخاص أو بيانات عميل. تُزال البيانات الوصفية ويُعاد ترميز الصورة بصيغة JPEG مع إبقاء أبعادها؛ راجع المعاينة قبل الرفع. الحد: 3 صور، 2MB للصورة بعد المعالجة، و4MB للمجموعة. تُحذف ملفات التقاط الكاميرا المؤقتة بعد التحضير؛ تبقى معاينة الصور في الذاكرة حتى مغادرة السياق.");
   text("الرفع يخزن صورة خاصة مرتبطة بهذا المنتج في الخادم. نجاح الرفع لا يعني أن الذكاء البصري حلّل الصورة. التحليل السحابي يتطلب تفعيل الرؤية والتحقق من النموذج والميزانية في الخادم.");
+  button("تصوير عبوة المنتج بالكاميرا",this::capture);
   button(selected.isEmpty()?"اختيار صور المنتج":"استبدال مجموعة الصور",this::pick);
   long total=0;int uploaded=0;for(int i=0;i<selected.size();i++){PreparedImage image=selected.get(i);total+=image.bytes.length;if(image.uploadedId!=null)uploaded++;ImageView preview=new ImageView(activity);preview.setImageBitmap(image.preview);preview.setAdjustViewBounds(true);preview.setMaxHeight(360);preview.setContentDescription("معاينة الصورة التي سترفع فعليًا — "+(i+1));content.addView(preview,new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT));text("الصورة "+(i+1)+": "+image.width+" × "+image.height+" — "+(image.bytes.length/1024)+"KB\n"+(image.uploadedId==null?"لم تُرفع بعد":"رُفعت إلى التخزين الخاص"));}
   if(!selected.isEmpty()){
@@ -62,18 +63,26 @@ final class VisionScreen {
   Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);intent.addCategory(Intent.CATEGORY_OPENABLE);intent.setType("image/*");intent.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/jpeg","image/png","image/webp"});intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
   try{activity.startActivityForResult(intent,PICK_PRODUCT_IMAGES);}catch(android.content.ActivityNotFoundException e){pickerProduct=null;status.setText("لا يوجد منتقي صور متاح على الجهاز");}
  }
+ private void capture(){
+  if(productId==null||!host.manager())return;pickerProduct=productId;pickerRevision=productRevision;
+  try{activity.startActivityForResult(new Intent(activity,CameraCaptureActivity.class),CameraCaptureActivity.REQUEST_PRODUCT_PHOTO);}catch(android.content.ActivityNotFoundException e){pickerProduct=null;status.setText("تعذر فتح كاميرا المنتج");}
+ }
+ private void deleteCapturedImage(Uri uri){
+  if(uri!=null&&"content".equals(uri.getScheme())&&(activity.getPackageName()+".camera-files").equals(uri.getAuthority())&&uri.getPath()!=null&&uri.getPath().matches("/product_camera/[a-fA-F0-9-]{36}\\.jpg"))try{activity.getContentResolver().delete(uri,null,null);}catch(RuntimeException ignored){}
+ }
  boolean onActivityResult(int requestCode,int resultCode,Intent data){
-  if(requestCode!=PICK_PRODUCT_IMAGES)return false;
+  boolean cameraResult=requestCode==CameraCaptureActivity.REQUEST_PRODUCT_PHOTO;
+  if(requestCode!=PICK_PRODUCT_IMAGES&&!cameraResult)return false;
   String pickedFor=pickerProduct;int revision=pickerRevision;pickerProduct=null;
   if(resultCode!=Activity.RESULT_OK||data==null)return true;
-  if(pickedFor==null||!pickedFor.equals(productId)||revision!=productRevision||host.busy()){status.setText("تغيّر سياق المنتج؛ اختر الصور مجددًا من تفاصيله");return true;}
+  if(pickedFor==null||!pickedFor.equals(productId)||revision!=productRevision||host.busy()){if(cameraResult)deleteCapturedImage(data.getData());status.setText("تغيّر سياق المنتج؛ اختر الصور مجددًا من تفاصيله");return true;}
   ArrayList<Uri> uris=new ArrayList<>();ClipData clip=data.getClipData();
   if(clip!=null){if(clip.getItemCount()>ImageUploadPolicy.MAX_IMAGES){status.setText("اختر ثلاث صور كحد أقصى");return true;}for(int i=0;i<clip.getItemCount();i++)uris.add(clip.getItemAt(i).getUri());}
   else if(data.getData()!=null)uris.add(data.getData());
   LinkedHashSet<Uri> unique=new LinkedHashSet<>(uris);if(unique.isEmpty()||unique.size()>ImageUploadPolicy.MAX_IMAGES||unique.contains(null)){status.setText("لم تُحدد صور صالحة");return true;}
   for(Uri uri:unique)if(!"content".equals(uri.getScheme())){status.setText("اختر الصور عبر منتقي مستندات الجهاز؛ الروابط الخارجية غير مقبولة");return true;}
   final long version=contextVersion;final List<PreparedImage>[] prepared=new List[]{null};
-  host.perform(client->{ArrayList<PreparedImage> images=new ArrayList<>();long total=0;try{for(Uri uri:unique){PreparedImage image=prepare(uri);images.add(image);total+=image.bytes.length;}ImageUploadPolicy.batch(images.size(),total);prepared[0]=images;return new JSONObject().put("count",images.size());}catch(OutOfMemoryError error){throw new IOException("Image decoding exceeds device memory");}},response->{if(!current(pickedFor,version))return;selected=prepared[0];proposalId=null;showSelection();status.setText("جُهزت معاينة الصور محليًا؛ لم تُرفع أو تُرسل إلى الذكاء الاصطناعي بعد");},error->failure("prepare",error));
+  host.perform(client->{ArrayList<PreparedImage> images=new ArrayList<>();long total=0;try{for(Uri uri:unique){PreparedImage image=prepare(uri);images.add(image);total+=image.bytes.length;}ImageUploadPolicy.batch(images.size(),total);prepared[0]=images;return new JSONObject().put("count",images.size());}catch(OutOfMemoryError error){throw new IOException("Image decoding exceeds device memory");}finally{if(cameraResult)for(Uri uri:unique)deleteCapturedImage(uri);}},response->{if(!current(pickedFor,version))return;selected=prepared[0];proposalId=null;showSelection();status.setText("جُهزت معاينة الصور محليًا؛ لم تُرفع أو تُرسل إلى الذكاء الاصطناعي بعد");},error->{if(cameraResult)for(Uri uri:unique)deleteCapturedImage(uri);failure("prepare",error);});
   return true;
  }
  private PreparedImage prepare(Uri uri)throws Exception{
