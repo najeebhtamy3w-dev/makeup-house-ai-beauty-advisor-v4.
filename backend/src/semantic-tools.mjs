@@ -8,6 +8,7 @@ import {redactContact} from './privacy.mjs';
 import {retrieveIngredientKnowledge} from './ingredient-knowledge.mjs';
 import {checkCompatibility} from './ingredient-compatibility.mjs';
 import {retrieveEvidence} from './knowledge.mjs';
+const quarantineTitle='Publication flagged for review; do not use as evidence.';
 export const semanticTools=[{type:'function',function:{name:'search_verified_products',description:'Find verified catalog product identities by name or brand. Never infer identity from a vague reference.',parameters:{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false}}}];
 semanticTools.push({type:'function',function:{name:'lookup_verified_ingredient',description:'Scientific ingredient specialist: retrieve reviewed INCI facts and source for an exact ingredient name. Missing records are not evidence of safety or efficacy.',parameters:{type:'object',properties:{query:{type:'string'}},required:['query'],additionalProperties:false}}});
 semanticTools.push({type:'function',function:{name:'check_ingredient_interactions',description:'Formulation specialist: check reviewed interaction precautions for two to five exact INCI names. No rule does not imply safety.',parameters:{type:'object',properties:{names:{type:'array',items:{type:'string'},minItems:2,maxItems:5}},required:['names'],additionalProperties:false}}});
@@ -45,7 +46,7 @@ export async function executeSemanticTool(db,call,scope={}){
  if(call.function.name==='search_scientific_literature'){
  if(scope.researchEnabled!==true||!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).length!==1||typeof args.query!=='string'||args.query.trim().length<2||args.query.length>100||redactContact(args.query)!==args.query)throw Error('Invalid research scope');
  const results=await searchScientificLiterature(args.query,scope.fetcher??fetch);
- return {results:results.slice(0,3).map(paper=>({id:paper.id,title:redactContact(paper.title).slice(0,160),abstractExcerpt:paper.abstract===null?null:redactContact(paper.abstract).slice(0,400),sourceUrl:paper.sourceUrl,design:paper.design,retractionStatus:paper.retractionStatus,reviewStatus:paper.reviewStatus})),limitation:'Live search metadata and clipped abstracts only. No full methodology review, verified efficacy or comprehensive retraction check. Quarantined results must not support advice.'};
+ return {results:results.slice(0,3).map(paper=>({id:paper.id,title:paper.reviewStatus==='quarantined'?quarantineTitle:redactContact(paper.title).slice(0,160),abstractExcerpt:paper.reviewStatus==='quarantined'||paper.abstract===null?null:redactContact(paper.abstract).slice(0,400),sourceUrl:paper.sourceUrl,design:paper.reviewStatus==='quarantined'?'unknown':paper.design,retractionStatus:paper.retractionStatus,reviewStatus:paper.reviewStatus})),limitation:'Live search metadata and clipped abstracts only. No full methodology review, verified efficacy or comprehensive retraction check. Quarantined results must not support advice.'};
  }
  if(call.function.name==='retrieve_customer_memory'){
  if(scope.memoryEnabled!==true||!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).length!==1||typeof args.query!=='string'||!args.query.trim()||args.query.length>600||redactContact(args.query)!==args.query)throw Error('Invalid customer memory scope');
@@ -76,7 +77,10 @@ export async function executeSemanticTool(db,call,scope={}){
  if(!args||Object.keys(args).length!==1||!Array.isArray(args.names)||args.names.length<2||args.names.length>5||args.names.some(n=>typeof n!=='string'||n.trim().length<2||n.length>100||redactContact(n)!==n))throw new Error('Invalid ingredient names');
  const records=await retrieveIngredientKnowledge(db,args.names);
  const result=await checkCompatibility(db,records);
- if(JSON.stringify(result).length>3000)return {status:'insufficient_context',limitation:'Interaction results exceed context limit; no safety conclusion.'};
+ if(JSON.stringify(result).length>3000){
+ if(result.status==='precautions_found')return {status:'precautions_found',precautions:[],truncated:true,requested:args.names.length,matched:records.length,limitation:'Reviewed precautions exist, but their complete details exceed the context limit. Do not infer compatibility or recommend use without review.'};
+ return {status:'insufficient_context',limitation:'Interaction results exceed context limit; no safety conclusion.'};
+ }
  return {...result,requested:args.names.length,matched:records.length,limitation:'Incomplete identity or absence of a rule cannot establish compatibility or individual safety.'};
  }
  if(!args||Object.keys(args).length!==1||typeof args.query!=='string'||args.query.trim().length<2||args.query.length>100||redactContact(args.query)!==args.query)throw new Error('Invalid query');
@@ -98,7 +102,10 @@ export async function executeSemanticTool(db,call,scope={}){
 
 export function researchToolResultSafe(output){
  if(!output||!Array.isArray(output.results)||output.results.length>3||typeof output.limitation!=='string')return false;
- if(output.results.some(row=>typeof row.id!=='string'||! /^(?:MED|PMC):[A-Za-z0-9._-]{1,80}$/.test(row.id)||row.sourceUrl!=='https://europepmc.org/article/'+row.id.replace(':','/')))return false;
+ if(output.results.some(row=>!row||typeof row.id!=='string'||! /^(?:MED|PMC):[A-Za-z0-9._-]{1,80}$/.test(row.id)||row.sourceUrl!=='https://europepmc.org/article/'+row.id.replace(':','/')))return false;
+ if(output.results.some(row=>row.reviewStatus==='quarantined'?
+  row.retractionStatus!=='flagged'||row.title!==quarantineTitle||row.abstractExcerpt!==null||row.design!=='unknown':
+  row.reviewStatus!=='unreviewed'||row.retractionStatus!=='not_checked'))return false;
  const scrubbed={...output,results:output.results.map(({id,sourceUrl,...row})=>row)};
  return redactContact(JSON.stringify(scrubbed))===JSON.stringify(scrubbed);
 }

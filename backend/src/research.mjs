@@ -1,8 +1,12 @@
 import {readResearchJSON} from './research-response.mjs';
+// Europe PMC CORE relations use display labels (e.g. "Retraction in").
+const advisoryRelations=new Set(['retractionin','retractionof','expressionofconcernin','expressionofconcernfor','retractedandrepublishedin','retractedandrepublishedfrom']);
 export function publicationFlags(record){
  const types=Array.isArray(record.pubTypeList?.pubType)?record.pubTypeList.pubType:[];
  const label=[record.pubType,...types].filter(x=>typeof x==='string').join(' ').toLowerCase();
- const flagged=/retract|withdraw|expression of concern/.test(label);
+ const linked=record.commentCorrectionList?.commentCorrection;
+ const advisory=Array.isArray(linked)&&linked.some(row=>typeof row?.type==='string'&&advisoryRelations.has(row.type.toLowerCase().replace(/[^a-z]/g,'')));
+ const flagged=/retract|withdraw|expression of concern/.test(label)||advisory;
  return {retractionStatus:flagged?'flagged':'not_checked',reviewStatus:flagged?'quarantined':'unreviewed'};
 }
 export function studyDesign(record){

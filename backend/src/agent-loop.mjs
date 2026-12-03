@@ -4,14 +4,23 @@ import {redactContact} from './privacy.mjs';
 import {generateRouter,fitsRouterToolTranscript} from './openrouter.mjs';
 import {availableSemanticTools,executeSemanticTool,researchToolResultSafe} from './semantic-tools.mjs';
 const omittedToolContent=JSON.stringify({status:'omitted_context_limit',limitation:'This tool result was omitted to fit the context budget. It supplies no evidence or conclusion.'});
-function fitTranscript(messages){
+function criticalResult(name,output){
+ switch(name){
+ case 'check_ingredient_interactions':return output.status==='precautions_found';
+ case 'get_selected_knowledge_graph':return output.edges.some(edge=>edge.relation==='recorded_precaution');
+ case 'search_scientific_literature':return output.results.some(row=>row.reviewStatus==='quarantined');
+ case 'retrieve_customer_memory':return output.memories.some(row=>row.key==='reported_sensitivities'||row.key==='reported_reactions');
+ default:return false;
+ }
+}
+function fitTranscript(messages,critical){
  if(fitsRouterToolTranscript(messages))return messages;
- // Never slice JSON results or drop the assistant/tool pairing. Keep the
- // newest complete results that fit, with explicit markers for the others.
- const packed=messages.map(message=>message.role==='tool'?{...message,content:omittedToolContent}:message);
- if(!fitsRouterToolTranscript(packed))throw Error('Invalid tool transcript');
+ // Preserve safety-bearing results before allocating space to recent optional
+ // results. If they cannot fit together, do not synthesize without them.
+ const packed=messages.map(message=>message.role==='tool'&&!critical.has(message.tool_call_id)?{...message,content:omittedToolContent}:message);
+ if(!fitsRouterToolTranscript(packed))throw Error('Critical tool context exceeds safe bound');
  for(let i=messages.length-1;i>=0;i--){
-  if(messages[i].role!=='tool')continue;
+  if(messages[i].role!=='tool'||critical.has(messages[i].tool_call_id))continue;
   const omitted=packed[i];
   packed[i]=messages[i];
   if(!fitsRouterToolTranscript(packed))packed[i]=omitted;
@@ -35,7 +44,7 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
   if(Math.ceil(cost*1000000)>perCallReserveMicro||spent>capMicro)throw new Error('Agent budget exceeded');
   return result;
  }
- const ids=new Set(), signatures=new Set();let transcript=[];
+ const ids=new Set(), signatures=new Set(), critical=new Set();let transcript=[];
  for(let stage=0;stage<maxCalls;stage++){
   const final=stage===maxCalls-1;
   const result=await invoke({tools,toolChoice:final?'none':'auto',toolMessages:transcript});
@@ -62,9 +71,10 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
    }else if(call.function.name==='search_scientific_literature'){
     if(!researchToolResultSafe(output))throw Error('Unsafe research result');
    }else if(redactContact(content)!==content)throw Error('Unsafe tool result');
+   if(criticalResult(call.function.name,output))critical.add(call.id);
    return {role:'tool',tool_call_id:call.id,content};
   }));
-  transcript=fitTranscript([...transcript,{role:'assistant',content:null,tool_calls:result.toolCalls},...results]);
+  transcript=fitTranscript([...transcript,{role:'assistant',content:null,tool_calls:result.toolCalls},...results],critical);
  }
  throw new Error('Agent stage limit');
 }
