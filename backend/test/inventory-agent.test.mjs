@@ -9,7 +9,7 @@ const call={id:'stock',type:'function',function:{name:'check_local_availability'
 const request={instructions:'Synthetic tool contract test',input:'Check stock',maxOutputTokens:128};
 const scope={products:[{id:'p',revision:1}]};
 test('stock tool is hidden until explicitly enabled and cannot be fabricated while hidden',async()=>{
- assert.ok(!availableSemanticTools({}).some(t=>t.function.name===call.function.name));assert.ok(availableSemanticTools({AI_INVENTORY_TOOLS_ENABLED:'true'}).some(t=>t.function.name===call.function.name));
+ assert.ok(!availableSemanticTools({}).some(t=>t.function.name===call.function.name));assert.ok(availableSemanticTools({AI_INVENTORY_TOOLS_ENABLED:'true'},scope).some(t=>t.function.name===call.function.name));
  const env=fixture();delete env.AI_INVENTORY_TOOLS_ENABLED;await assert.rejects(runAgentLoop(env,request,{scope,authorize:async()=>true,capMicro:100,fetcher:async()=>Response.json({usage:{cost:0},choices:[{finish_reason:'tool_calls',message:{tool_calls:[call]}}]})}),/Tool not authorized/);
 });
 test('inventory tool is selected-product scoped and rejects stale identities',async()=>{
