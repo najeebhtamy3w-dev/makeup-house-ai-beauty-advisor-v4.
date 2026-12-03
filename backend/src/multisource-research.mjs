@@ -68,6 +68,7 @@ function mergeRecords(records){
   }
   const status=flagged?'quarantined':conflict?'identity_conflict':'unreviewed';
   return {identifiers:conflict?{}:ids,status,title:status==='unreviewed'?redactContact(group[0].title).slice(0,180):null,
+   articleAccess:status!=='unreviewed'?'suppressed':group.some(r=>r.reportedAccess==='open_access_reported'&&r.identifiers.pmcid)?'open_access_reported':group.some(r=>r.reportedAccess==='repository_record_reported'&&r.identifiers.pmcid)?'repository_record_reported':'not_confirmed',
    design:status==='unreviewed'&&designsFound.size===1?[...designsFound][0]:'unknown',links:links.slice(0,4)};
  }).sort((a,b)=>Number(b.status!=='unreviewed')-Number(a.status!=='unreviewed'));
 }

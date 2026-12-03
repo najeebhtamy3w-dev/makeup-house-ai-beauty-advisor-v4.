@@ -1,5 +1,6 @@
 import {normalizeArabicForRouting,isTopicReset} from './scientific.mjs';
 const correction=/^(?:لا[،,\s]+(?:قصدي|اقصد)|تصحيح(?:[،:\s]|$))/u;
+export const isExplicitCorrection=value=>typeof value==='string'&&correction.test(normalizeArabicForRouting(value).trim());
 const rejection=/^(?:(?:لا)[،,\s]+)?(?:مش|مو|ليس)\s+(?:هذا|هاذا|ذا|هذي|هذه|ذي)\s+(?:المنتج|الصنف)(?=$|[،,.!؟\s])/u;
 const cues={
  safety:/حساسي|تهيج|تحسس|تورم|حرق|حامل|رضاع|allerg|swelling/iu,
@@ -12,8 +13,8 @@ const cues={
  vision:/صورة|صورته|image/iu,memory:/تذكر|قلت لك|memory/iu
 };
 const priorities={
- skin:['assess_cosmetic_context','lookup_verified_ingredient','search_general_knowledge'],hair:['assess_cosmetic_context','lookup_verified_ingredient','search_general_knowledge'],
- scalp:['assess_cosmetic_context','lookup_verified_ingredient','search_general_knowledge'],ingredients:['inspect_ingredient_knowledge','lookup_verified_ingredient','read_confirmed_product'],
+ skin:['assess_cosmetic_context','review_cosmetic_options','lookup_verified_ingredient','search_general_knowledge'],hair:['assess_cosmetic_context','review_cosmetic_options','lookup_verified_ingredient','search_general_knowledge'],
+ scalp:['assess_cosmetic_context','review_cosmetic_options','lookup_verified_ingredient','search_general_knowledge'],ingredients:['inspect_ingredient_knowledge','lookup_verified_ingredient','read_confirmed_product'],
  formulation:['inspect_selected_formulation','check_ingredient_interactions','get_selected_knowledge_graph'],product:['read_confirmed_product','search_verified_products'],
  comparison:['assess_selected_evidence','compare_selected_products','review_selected_product_evidence'],routine:['prepare_routine_review','check_ingredient_interactions','read_confirmed_product'],
  safety:['check_ingredient_interactions','read_confirmed_product'],research:['research_evidence_map','search_scientific_literature','review_selected_product_evidence'],
@@ -28,7 +29,7 @@ function answerText(body){
 export function dialogueFocus(question,history){
  const q=normalizeArabicForRouting(question).trim(),last=history.length-1;
  const priorUser=history.findLastIndex(turn=>turn.role==='user');
- const latestCorrectionTurn=correction.test(q)?'current':priorUser>=0&&correction.test(normalizeArabicForRouting(history[priorUser].body).trim())?priorUser:null;
+ const latestCorrectionTurn=isExplicitCorrection(question)?'current':priorUser>=0&&isExplicitCorrection(history[priorUser].body)?priorUser:null;
  const lastAnswer=last>=0&&history[last].role==='assistant'?answerText(history[last].body):'';
  const marks=lastAnswer.match(/[؟?]/gu)?.length??0;
  const short=q.split(/\s+/u).length<=6&&q.length<=100;

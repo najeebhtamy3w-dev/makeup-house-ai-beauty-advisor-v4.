@@ -1,4 +1,4 @@
-import {recallRelevantTurns} from './conversation-recall.mjs';
+import {linkedCorrection,recallRelevantTurns} from './conversation-recall.mjs';
 import {isTopicReset} from './scientific.mjs';
 import {redactContact} from './privacy.mjs';
 import {rankVectors,fuseRanks} from './vector-retrieval.mjs';
@@ -34,6 +34,9 @@ export async function hybridRecall(question,turns,{embed,recentCount=12,maxRecal
  if(!result||!Array.isArray(result.vectors)||result.vectors.length!==candidates.length+1)throw Error('Invalid recall embeddings');
  const semantic=rankVectors(result.vectors[0],candidates.map((t,i)=>({id:t.id,model:result.model,vector:result.vectors[i+1]})),{model:result.model,limit:maxRecall});
  const lexicalIds=lexical.map(t=>chosen.get(t.body)?.id).filter(Boolean);
- const ids=fuseRanks([semantic.map(t=>t.id),lexicalIds],maxRecall);
+ const pin=maxRecall>0?chosen.get(linkedCorrection(question,turns,{recentCount})?.body)?.id:null;
+ const rankings=[semantic.map(t=>t.id),lexicalIds].map(ranking=>pin?ranking.filter(id=>id!==pin):ranking);
+ const slots=maxRecall-(pin?1:0),ids=slots>0?fuseRanks(rankings,slots):[];
+ if(pin)ids.push(pin);
  return ids.sort((a,b)=>Number(a)-Number(b)).map(id=>({role:'user',body:candidates.find(c=>c.id===id).body}));
 }

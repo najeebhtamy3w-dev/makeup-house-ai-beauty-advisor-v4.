@@ -7,6 +7,7 @@ import {availableSemanticTools,executeSemanticTool,researchToolResultSafe} from 
 const omittedToolContent=JSON.stringify({status:'omitted_context_limit',limitation:'This tool result was omitted to fit the context budget. It supplies no evidence or conclusion.'});
 function criticalResult(name,output){
  switch(name){
+ case 'review_cosmetic_options':return output.formulation.reviewedPrecautionCount>0||output.evidence.status==='conflicting'||(output.research.records??[]).some(r=>r.status!=='unreviewed');
  case 'inspect_ingredient_knowledge':return Array.isArray(output.precautions)&&output.precautions.length>0;
  case 'inspect_selected_formulation':return output.reviewedPrecautionCount>0;
  case 'research_evidence_map':return output.records.some(row=>row.status!=='unreviewed');
@@ -50,7 +51,7 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
  if(!Number.isSafeInteger(maxCalls)||maxCalls<1||maxCalls>4)throw new Error('Invalid stage limit');
  const priority=Array.isArray(scope.preferredTools)?scope.preferredTools:[];
  const rank=name=>priority.includes(name)?priority.indexOf(name):priority.length;
- const tools=availableSemanticTools(env,scope).sort((a,b)=>rank(a.function.name)-rank(b.function.name)),toolScope={...scope,fetcher,ingredientDossiers:new Map(),pubmedEnabled:env.RESEARCH_PUBMED_ENABLED==='true',researchEnabled:env.RESEARCH_ENABLED==='true',inventoryEnabled:env.AI_INVENTORY_TOOLS_ENABLED==='true',memoryEnabled:env.AI_CUSTOMER_MEMORY_ENABLED==='true'},availability=new Map();
+ const tools=availableSemanticTools(env,scope).sort((a,b)=>rank(a.function.name)-rank(b.function.name)),toolScope={...scope,fetcher,ingredientDossiers:new Map(),cosmeticResearchCache:new Map(),pubmedEnabled:env.RESEARCH_PUBMED_ENABLED==='true',researchEnabled:env.RESEARCH_ENABLED==='true',inventoryEnabled:env.AI_INVENTORY_TOOLS_ENABLED==='true',memoryEnabled:env.AI_CUSTOMER_MEMORY_ENABLED==='true'},availability=new Map(),optionBlockedEvidenceIds=new Set();
  let spent=0,interactionPrecaution=false;
  function requireCallReserve(){if(capMicro-spent<perCallReserveMicro)throw new Error('Insufficient remaining agent budget');}
  async function invoke(extra){
@@ -67,7 +68,7 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
  for(let stage=0;stage<maxCalls;stage++){
   const final=stage===maxCalls-1;
   const result=await invoke({tools,toolChoice:final?'none':'auto',toolMessages:transcript});
-  if(!result.toolCalls)return {...result,actualMicro:spent,availability:[...availability.values()],interactionPrecaution};
+  if(!result.toolCalls)return {...result,actualMicro:spent,availability:[...availability.values()],interactionPrecaution,...(optionBlockedEvidenceIds.size?{optionBlockedEvidenceIds:[...optionBlockedEvidenceIds]}:{})};
   if(final)throw new Error('Agent stage limit');
   const signaturesById=new Map(),stageSignatures=new Set();
   for(const call of result.toolCalls){
@@ -102,9 +103,10 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
    return {output,content};
    })();executions.set(signature,execution);}
    const {output,content}=await execution;
+   if(call.function.name==='review_cosmetic_options')for(const id of output.evidence.conflictingIds)optionBlockedEvidenceIds.add(id);
    if(criticalResult(call.function.name,output)){
     critical.add(call.id);
-    if(['check_ingredient_interactions','get_selected_knowledge_graph','inspect_selected_formulation'].includes(call.function.name))interactionPrecaution=true;
+    if((call.function.name==='review_cosmetic_options'&&output.formulation.reviewedPrecautionCount>0)||['check_ingredient_interactions','get_selected_knowledge_graph','inspect_selected_formulation'].includes(call.function.name))interactionPrecaution=true;
    }
    return {role:'tool',tool_call_id:call.id,content};
   }));

@@ -1,3 +1,4 @@
+import {reviewCosmeticOptions,cosmeticGoals,cosmeticPopulations} from './cosmetic-option-review.mjs';
 import {lookupIngredient} from './ingredients-research.mjs';
 import {inspectIngredientKnowledge} from './deep-ingredient-knowledge.mjs';
 import {inspectSelectedFormulation} from './formulation-context.mjs';
@@ -36,6 +37,7 @@ addScienceTool('inspect_ingredient_knowledge','Resolve exact reviewed INCI or cu
 addScienceTool('inspect_selected_formulation','Inspect known functions, coverage and connected reviewed ingredient precautions for an explicitly selected product. No inferred concentration, pH or safety.',{productId:{type:'string'}});
 addScienceTool('research_evidence_map','Discover and reconcile scientific metadata across enabled sources. Use specific ingredient and outcome phrases. Discovered studies are not reviewed evidence.',{ingredient:{type:'string',maxLength:60},outcome:{type:'string',maxLength:60},design:{type:'string',enum:['any','randomized_trial','evidence_synthesis','clinical_trial','observational']}});
 addScienceTool('read_reviewed_evidence_brief','Read eligible exact reviewed statements by evidence quality and scope; disclose conflicting IDs without asserting a winner.',{productId:{type:'string'}});
+addScienceTool('review_cosmetic_options','Plan a scoped cosmetic review for an explicitly selected product: check constituent functions, coverage, precautions and reviewed evidence for a specific population and outcome. Allow public literature discovery only when the request asks for research; it remains unreviewed.',{productId:{type:'string'},goal:{type:'string',enum:cosmeticGoals},population:{type:'string',enum:cosmeticPopulations},allowResearch:{type:'boolean'}});
 export function availableSemanticTools(env,scope={}){
  const selected=new Set(Array.isArray(scope.products)?scope.products.map(p=>p?.id).filter(id=>typeof id==='string'&&id):[]);
  const hasEvidenceScope=Array.isArray(scope.evidenceIds);
@@ -44,6 +46,7 @@ export function availableSemanticTools(env,scope={}){
  case 'assess_cosmetic_context':return typeof scope.assessCosmetic==='function';
  case 'prepare_routine_review':return typeof scope.prepareRoutine==='function';
  case 'assess_selected_evidence':return selected.size>=2&&hasEvidenceScope;
+ case 'review_cosmetic_options':return selected.size>0&&hasEvidenceScope;
  case 'inspect_selected_formulation':return selected.size>0;
  case 'read_reviewed_evidence_brief':return selected.size>0&&hasEvidenceScope&&scope.evidenceIds.length>0;
  case 'find_ingredient_identity_candidates':
@@ -65,6 +68,7 @@ export async function executeSemanticTool(db,call,scope={}){
  if(typeof raw!=='string'||raw.length>1000)throw new Error('Invalid tool arguments');
  const args=JSON.parse(raw);
  const name=call.function.name;
+ if(name==='review_cosmetic_options')return reviewCosmeticOptions(db,args,scope);
  if(name==='research_evidence_map')return researchEvidenceMap(args,scope);
  if(name==='find_ingredient_identity_candidates'){
   if(scope.researchEnabled!==true||!args||Array.isArray(args)||typeof args!=='object'||Object.keys(args).length!==1||
@@ -143,7 +147,7 @@ export async function executeSemanticTool(db,call,scope={}){
  }
  if(call.function.name==='compare_selected_products'){
  if(!args||Object.keys(args).length!==1||!Array.isArray(scope.products))throw Error('Invalid comparison scope');
- return compareScientificProducts(db,scope.products,args.productIds,scope.evidenceIds??[]);
+ return compareScientificProducts(db,scope.products,args.productIds,scope.evidenceIds??[],{ingredientDossiers:scope.ingredientDossiers??new Map()});
  }
  if(call.function.name==='review_selected_product_evidence'){
  if(!args||Object.keys(args).length!==1||typeof args.productId!=='string'||!Array.isArray(scope.products))throw new Error('Invalid evidence scope');
