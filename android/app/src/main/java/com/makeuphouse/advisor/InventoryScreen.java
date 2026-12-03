@@ -39,15 +39,18 @@ final class InventoryScreen {
   if(batch!=null&&batch.optInt("product_revision")!=productRevision){TextView warning=new TextView(activity);warning.setText("إصدار المنتج تغير؛ الحفظ يؤكد جرد الدفعة وربطها بالإصدار الحالي.");form.addView(warning);}
   EditText label=field(form,"رمز الدفعة / التشغيلة",batch==null?"":batch.optString("label"),InputType.TYPE_CLASS_TEXT);
   EditText quantity=field(form,"العدد الكلي الحالي",batch==null?"":String.valueOf(batch.optLong("quantity")),InputType.TYPE_CLASS_NUMBER);
-  EditText expiry=field(form,"تاريخ الانتهاء YYYY-MM-DD",batch==null||batch.isNull("expires_on")?"":batch.optString("expires_on"),InputType.TYPE_CLASS_DATETIME|InputType.TYPE_DATETIME_VARIATION_DATE);
+  EditText expiry=field(form,"تاريخ الانتهاء YYYY-MM-DD",batch==null||batch.isNull("expires_on")?"":batch.optString("expires_on"),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
   AlertDialog dialog=new AlertDialog.Builder(activity).setTitle(batch==null?"تسجيل دفعة":"تحديث جرد الدفعة").setView(form).setNegativeButton("إلغاء",null).setPositiveButton("تأكيد وحفظ",null).create();
   dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
    if(host.busy())return;
-   try{long count=Long.parseLong(quantity.getText().toString().trim());String lot=label.getText().toString().trim(),date=expiry.getText().toString().trim();
+   String date;
+   try{date=InventoryExpiryInput.parse(expiry.getText().toString());}
+   catch(IllegalArgumentException invalid){expiry.setError("أدخل تاريخ انتهاء ميلاديًا صحيحًا (YYYY-MM-DD)، أو اتركه فارغًا إن كان غير معلوم");return;}
+   try{long count=Long.parseLong(quantity.getText().toString().trim());String lot=label.getText().toString().trim();
     if(count<0||count>1000000||lot.isEmpty()||lot.length()>80)throw new IllegalArgumentException();
-    JSONObject body=new JSONObject().put("label",lot).put("quantity",count).put("expiryDate",date.isEmpty()?JSONObject.NULL:date).put("productRevision",productRevision).put("expectedRevision",expected);
+    JSONObject body=new JSONObject().put("label",lot).put("quantity",count).put("expiryDate",date==null?JSONObject.NULL:date).put("productRevision",productRevision).put("expectedRevision",expected);
     host.request("PUT",path(product)+"/batches/"+android.net.Uri.encode(id),body,response->{dialog.dismiss();showBatches(product,null);});
-   }catch(Exception invalid){quantity.setError("تحقق من الكمية ورمز الدفعة والتاريخ");}
+   }catch(Exception invalid){quantity.setError("تحقق من الكمية ورمز الدفعة");}
   }));SecureDialogs.show(dialog);
  }
 }
