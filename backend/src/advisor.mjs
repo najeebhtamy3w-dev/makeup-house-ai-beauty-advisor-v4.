@@ -1,3 +1,4 @@
+import {customerCloudSnapshot,verifyCustomerCloudSnapshot,customerCloudWriteCondition} from './customer-authorization.mjs';
 import {retrieveCustomerMemory,verifyCustomerMemorySnapshot,customerMemoryWriteCondition} from './customer-memory.mjs';
 import {specialistInstructions} from './specialist-roles.mjs';
 import {comparativeEvidenceContext} from './comparative-efficacy.mjs';
@@ -58,6 +59,9 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  if(reset&&input.productIds===undefined)selectedIds=[];
  const customer=await customerContext(env.DB,staff,customerId);
  if(customer.error)return json({error:'Customer context unavailable'},customer.error);
+ const cloudSnapshot=customerId===null?null:await customerCloudSnapshot(env.DB,staff,customerId);
+ if(cloudSnapshot?.error)return json({error:'Customer cloud authorization unavailable'},cloudSnapshot.error);
+ const cloudAuthorized=()=>customerId===null||verifyCustomerCloudSnapshot(env.DB,staff,customerId,cloudSnapshot);
  const memoryEnabled=env.AI_CUSTOMER_MEMORY_ENABLED==='true'&&customerId!==null;
  let persistentMemory=memoryEnabled?await retrieveCustomerMemory(env.DB,staff,customerId,input.question):{memories:[],fingerprint:null,candidateCount:0};
  if(persistentMemory.error)return json({error:'Customer memory unavailable'},persistentMemory.error);
@@ -85,7 +89,7 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  try{
  if(customerId!==null){
  const latest=await customerContext(env.DB,staff,customerId);
- if(latest.error||JSON.stringify(latest.profile)!==JSON.stringify(customer.profile)||!await memoryAuthorized()){
+ if(latest.error||JSON.stringify(latest.profile)!==JSON.stringify(customer.profile)||!await memoryAuthorized()||!await cloudAuthorized()){
  const release=await env.DB.batch([
  env.DB.prepare("UPDATE ai_budget SET reserved=reserved-? WHERE month=? AND EXISTS(SELECT 1 FROM ai_requests WHERE id=? AND status='reserved')").bind(cap,month,id),
  env.DB.prepare("UPDATE ai_requests SET status='settled',actual_micro=0 WHERE id=? AND status='reserved'").bind(id)
@@ -95,7 +99,7 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  }
  }
  let embeddingCost=0;
- const authorize=async()=>{if(customerId===null)return true;const latest=await customerContext(env.DB,staff,customerId);return !latest.error&&JSON.stringify(latest.profile)===JSON.stringify(customer.profile)&&await memoryAuthorized();};
+ const authorize=async()=>{if(customerId===null)return true;const latest=await customerContext(env.DB,staff,customerId);return !latest.error&&JSON.stringify(latest.profile)===JSON.stringify(customer.profile)&&await memoryAuthorized()&&await cloudAuthorized();};
  if(env.AI_EMBEDDINGS_ENABLED==='true'&&(olderTurns.length||(memoryEnabled&&persistentMemory.candidateCount)||(env.AI_KNOWLEDGE_HYBRID_ENABLED==='true'&&(evidence.length||ingredients.records.length||generalKnowledge.length)))){
  const embeddingCap=Number(env.AI_EMBEDDING_RESERVE_MICRO);
  if(!Number.isSafeInteger(embeddingCap)||embeddingCap<=0||embeddingCap>=cap)throw Error('Invalid embedding allocation');
@@ -140,8 +144,11 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  const parsed=validateScientificOutput(output.text,products,evidence);
  if(!parsed)return json({error:'Scientific output rejected',requestId:id},502);
  const validated=enforceIndividualSuitability(applyScientificReview(parsed,review),suitability);
- const condition=memoryEnabled?await customerMemoryWriteCondition(env.DB,staff,customerId,persistentMemory.fingerprint):null;
- if(memoryEnabled&&!condition)return json({error:'Customer memory or consent changed',requestId:id},409);
+ const memoryCondition=memoryEnabled?await customerMemoryWriteCondition(env.DB,staff,customerId,persistentMemory.fingerprint):null;
+ if(memoryEnabled&&!memoryCondition)return json({error:'Customer memory or consent changed',requestId:id},409);
+ const cloudCondition=customerId===null?null:customerCloudWriteCondition(staff,customerId,cloudSnapshot);
+ if(customerId!==null&&!cloudCondition)return json({error:'Customer cloud authorization changed',requestId:id},409);
+ const condition=cloudCondition&&memoryCondition?{sql:cloudCondition.sql+' AND '+memoryCondition.sql,args:[...cloudCondition.args,...memoryCondition.args]}:cloudCondition??memoryCondition;
  const writes=[],insert=(prefix,marks,args)=>env.DB.prepare(prefix+(condition?' SELECT '+marks+' WHERE '+condition.sql:' VALUES('+marks+')')).bind(...args,...(condition?.args??[]));
  if(input.consultationId===undefined&&customerId!==null)writes.push(insert('INSERT INTO consultations(id,staff_id,product_ids_json,customer_id)','?,?,?,?',[consultationId,staff.id,JSON.stringify([...new Set(selectedIds)]),customerId]));
  else if(input.consultationId===undefined)writes.push(insert('INSERT INTO consultations(id,staff_id,product_ids_json)','?,?,?',[consultationId,staff.id,JSON.stringify([...new Set(selectedIds)])]));

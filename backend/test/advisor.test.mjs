@@ -71,10 +71,11 @@ test('linked customer without cloud consent never reaches provider or budget',as
  assert.equal(response.status,403);assert.equal(calls,0);
 });
 test('revocation before dispatch releases reservation and prevents provider call',async()=>{
- let reads=0,calls=0;const batches=[];
- const db={prepare(sql){return {bind(...args){return {sql,args,first:async()=>({cloud_ai_consent:++reads===1?1:0,cosmetic_profile_json:'{}'})}}}},batch:async rows=>{batches.push(rows);return rows.map(()=>({meta:{changes:1}}))}};
+ const {sqliteFixture}=await import('../test-support/sqlite.mjs');const {sqlite,DB}=sqliteFixture();let calls=0,reserved=false;
+ sqlite.exec("INSERT INTO staff VALUES('s1','manager',1);INSERT INTO customers(id,name,phone,cloud_ai_consent) VALUES('c1','Synthetic','15550100000',1)");sqlite.prepare('INSERT INTO ai_budget(month,limit_micro) VALUES(?,1000000)').run(new Date().toISOString().slice(0,7));
+ const db={...DB,batch:async rows=>{const results=await DB.batch(rows);if(!reserved){reserved=true;sqlite.exec("UPDATE customers SET cloud_ai_consent=0 WHERE id='c1'");}return results;}};
  const response=await handleAdvisor(req({question:'skin',customerId:'c1'}),{...env,DB:db},{id:'s1',role:'manager'},async()=>{calls++;});
- assert.equal(response.status,403);assert.equal(calls,0);assert.equal(reads,2);assert.equal(batches.length,2);assert.match(batches[1][0].sql,/reserved=reserved-/);assert.match(batches[1][1].sql,/actual_micro=0/);
+ assert.equal(response.status,403);assert.equal(calls,0);assert.equal(sqlite.prepare('SELECT reserved FROM ai_budget').get().reserved,0);assert.equal(sqlite.prepare('SELECT actual_micro FROM ai_requests').get().actual_micro,0);
 });
 
 test('explicit topic reset isolates provider history and persists empty inherited selection',async()=>{
