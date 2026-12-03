@@ -17,6 +17,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          # This workflow runs trusted branch pushes/dispatches only; retain dependency cache on this development branch.
+          cache-read-only: false
       - name: Compile, unit test and lint without packaging
         working-directory: android
         run: gradle --no-daemon --init-script ../.github/gradle-apk-freeze.gradle :app:compileDebugJavaWithJavac :app:processDebugResources :app:testDebugUnitTest :app:lintDebug
