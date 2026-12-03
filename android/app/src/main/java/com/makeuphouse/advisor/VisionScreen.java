@@ -21,8 +21,9 @@ final class VisionScreen {
  interface Request {JSONObject run(AdvisorApi client)throws Exception;}
  interface Result {void accept(JSONObject response)throws Exception;}
  interface Failure {void accept(Exception error);}
- interface Host {void perform(Request request,Result result,Failure failure);boolean busy();boolean manager();void productDetails(String productId);}
+ interface Host {void perform(Request request,Result result,Failure failure);boolean busy();boolean manager();void productDetails(String productId);AdvisorUiScope.Key advisorScope();void reusePhoto(AdvisorUiScope.Photo photo);}
  private final Activity activity;private final LinearLayout content;private final TextView status;private final Host host;
+ private AdvisorUiScope.Key advisorScope;
  private String productId,productName,pickerProduct,proposalId;private int productRevision,pickerRevision;private long contextVersion;
  private List<PreparedImage> selected=new ArrayList<>();
  private final java.util.concurrent.ExecutorService barcodeWorker=java.util.concurrent.Executors.newSingleThreadExecutor();private LocalBarcodeReader.Scan barcodeScan;private String barcodeCandidate;
@@ -32,17 +33,17 @@ final class VisionScreen {
  }
  VisionScreen(Activity activity,LinearLayout content,TextView status,Host host){this.activity=activity;this.content=content;this.status=status;this.host=host;}
  private static String path(String id){return "/v1/products/"+Uri.encode(id);}
- private boolean current(String id,long version){return productId!=null&&productId.equals(id)&&contextVersion==version;}
+ private boolean current(String id,long version){return productId!=null&&productId.equals(id)&&contextVersion==version&&java.util.Objects.equals(advisorScope,host.advisorScope());}
  private TextView text(String value){TextView v=new TextView(activity);v.setText(value);v.setTextSize(16);v.setTextColor(0xff30272a);v.setPadding(8,8,8,8);v.setSaveEnabled(false);v.setTextIsSelectable(true);content.addView(v);return v;}
  private Button button(String label,Runnable action){Button v=new Button(activity);v.setText(label);v.setTextColor(0xffffffff);v.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff70263e));v.setOnClickListener(view->{if(!host.busy())action.run();});content.addView(v);return v;}
  private CheckBox check(String label){CheckBox v=new CheckBox(activity);v.setText(label);v.setSaveEnabled(false);content.addView(v);return v;}
  private EditText field(String hint,String value,int max,boolean multiline){EditText v=new EditText(activity);v.setHint(hint);v.setText(value);v.setSaveEnabled(false);v.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);v.setInputType(InputType.TYPE_CLASS_TEXT|(multiline?InputType.TYPE_TEXT_FLAG_MULTI_LINE:InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));v.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});if(multiline)v.setMinLines(3);else v.setSingleLine(true);content.addView(v);return v;}
- void clear(){if(barcodeScan!=null)barcodeScan.close();barcodeScan=null;barcodeCandidate=null;contextVersion++;productId=null;productName=null;proposalId=null;pickerProduct=null;productRevision=0;selected=new ArrayList<>();}
+ void clear(){if(barcodeScan!=null)barcodeScan.close();barcodeScan=null;barcodeCandidate=null;contextVersion++;advisorScope=null;productId=null;productName=null;proposalId=null;pickerProduct=null;productRevision=0;selected=new ArrayList<>();}
  void close(){clear();barcodeWorker.shutdownNow();}
  void show(String id,int revision,String name){
   if(!host.manager()){status.setText("رفع صور المنتجات ومراجعة الهوية متاحان للمدير فقط");return;}
   if(id==null||!id.matches("[A-Za-z0-9_-]{1,80}")||revision<1){status.setText("هوية المنتج أو إصداره غير متاح");return;}
-  if(!id.equals(productId)||revision!=productRevision){clear();productId=id;productRevision=revision;productName=name;}
+  AdvisorUiScope.Key active=host.advisorScope();if(!id.equals(productId)||revision!=productRevision||!java.util.Objects.equals(advisorScope,active)){clear();advisorScope=active;productId=id;productRevision=revision;productName=name;}
   showSelection();
  }
  private void showSelection(){
@@ -86,7 +87,7 @@ final class VisionScreen {
   if(requestCode!=PICK_PRODUCT_IMAGES&&!cameraResult)return false;
   String pickedFor=pickerProduct;int revision=pickerRevision;pickerProduct=null;
   if(resultCode!=Activity.RESULT_OK||data==null)return true;
-  if(pickedFor==null||!pickedFor.equals(productId)||revision!=productRevision||host.busy()){if(cameraResult)deleteCapturedImage(data.getData());status.setText("تغيّر سياق المنتج؛ اختر الصور مجددًا من تفاصيله");return true;}
+  if(pickedFor==null||!pickedFor.equals(productId)||revision!=productRevision||!java.util.Objects.equals(advisorScope,host.advisorScope())||host.busy()){if(cameraResult)deleteCapturedImage(data.getData());status.setText("تغيّر سياق المنتج؛ اختر الصور مجددًا من تفاصيله");return true;}
   ArrayList<Uri> uris=new ArrayList<>();ClipData clip=data.getClipData();
   if(clip!=null){if(clip.getItemCount()>ImageUploadPolicy.MAX_IMAGES){status.setText("اختر ثلاث صور كحد أقصى");return true;}for(int i=0;i<clip.getItemCount();i++)uris.add(clip.getItemAt(i).getUri());}
   else if(data.getData()!=null)uris.add(data.getData());
@@ -125,6 +126,7 @@ final class VisionScreen {
   byte[] bytes(){return data.toByteArray();}
  }
  private void upload(){
+  if(!java.util.Objects.equals(advisorScope,host.advisorScope())){status.setText("تغيّرت الاستشارة؛ افتح الصور من سياقها مجددًا");return;}
   final String id=productId;final long version=contextVersion;final List<PreparedImage> images=new ArrayList<>(selected);
   host.perform(client->{long total=0;for(PreparedImage image:images)total+=image.bytes.length;ImageUploadPolicy.batch(images.size(),total);for(PreparedImage image:images)if(image.uploadedId==null){JSONObject result=client.uploadProductImage(id,image.bytes,"image/jpeg");String remote=result.getString("id");if(!remote.matches("[A-Za-z0-9_-]{1,80}")||!id.equals(result.getString("productId")))throw new IOException("Invalid image upload response");image.uploadedId=remote;}return new JSONObject().put("uploaded",images.size());},response->{if(!current(id,version))return;showSelection();status.setText("رُفعت الصور إلى التخزين الخاص فقط؛ لم يُجر تحليل سحابي بعد");},error->failure("upload",error));
  }
@@ -133,15 +135,18 @@ final class VisionScreen {
   AlertDialog dialog=new AlertDialog.Builder(activity).setTitle("تأكيد إرسال صور العبوة للتحليل السحابي").setMessage("ستُرسل الصور المحددة فعليًا إلى نموذج الرؤية عبر الخادم، ضمن حدود الميزانية المقررة. النتيجة اقتراح قراءة وهوية فقط، وتتطلب مراجعتك ولا تثبت السلامة أو الفعالية. إذا كانت الرؤية غير مفعلة فلن يظهر استخراج بديل وهمي.").setNegativeButton("إلغاء",null).setPositiveButton("أؤكد أنها صور منتج فقط — تحليل",(d,which)->analyze()).create();SecureDialogs.show(dialog);
  }
  private void analyze(){
-  if(productId==null||host.busy())return;final String id=productId;final long version=contextVersion;
+  if(productId==null||host.busy()||!java.util.Objects.equals(advisorScope,host.advisorScope()))return;final String id=productId;final long version=contextVersion;
   if(proposalId==null)proposalId=UUID.randomUUID().toString();final String request=proposalId;JSONArray ids=new JSONArray();LinkedHashSet<String> uniqueIds=new LinkedHashSet<>();for(PreparedImage image:selected)if(image.uploadedId!=null)uniqueIds.add(image.uploadedId);for(String imageId:uniqueIds)ids.put(imageId);if(ids.length()==0){status.setText("لا توجد صور مرفوعة لهذا الطلب");return;}
   try{JSONObject body=new JSONObject().put("requestId",request).put("expectedRevision",productRevision).put("imageIds",ids).put("confirmedProductOnly",true);
+   if(advisorScope!=null)body.put("consultationId",advisorScope.consultation);
    host.perform(client->client.request(path(id)+"/vision",body),response->{if(!current(id,version))return;if(!request.equals(response.getString("id")))throw new IOException("Invalid vision request response");loadProposal(request);},error->failure("analyze",error));
   }catch(JSONException invalid){status.setText("تعذر تجهيز طلب التحليل");}
  }
+ private String proposalScope(){return advisorScope==null?"":"?consultationId="+Uri.encode(advisorScope.consultation);}
  private void loadProposal(String id){
   if(productId==null||id==null||!id.matches("[A-Za-z0-9_-]{1,80}"))return;final String product=productId;final long version=contextVersion;
-  host.perform(client->client.request(path(product)+"/vision/"+id,null),response->{if(!current(product,version))return;JSONObject proposal=response.getJSONObject("proposal");if(!id.equals(proposal.getString("id"))||!product.equals(proposal.getString("productId")))throw new IOException("Invalid proposal identity");proposalId=id;showProposal(proposal);},error->failure("status",error));
+  final String scopedPath=path(product)+"/vision/"+id+proposalScope();
+  host.perform(client->client.request(scopedPath,null),response->{if(!current(product,version))return;JSONObject proposal=response.getJSONObject("proposal");if(!id.equals(proposal.getString("id"))||!product.equals(proposal.getString("productId")))throw new IOException("Invalid proposal identity");proposalId=id;showProposal(proposal);},error->failure("status",error));
  }
  private static String optional(JSONObject object,String key){return object.isNull(key)?"":object.optString(key,"");}
  private void list(String heading,JSONArray values){if(values==null||values.length()==0)return;text(heading);for(int i=0;i<values.length();i++)text("• "+qualityLabel(values.optString(i)));}
@@ -151,7 +156,7 @@ final class VisionScreen {
   text("القراءة البصرية وبيانات الملصق ليست مراجعة علمية، ولا تثبت فعالية المنتج أو سلامته أو توافره.");
   JSONObject extraction=proposal.optJSONObject("extraction");if(extraction==null){text(state.equals("processing")?"الطلب مسجل قيد المعالجة. حدّث حالته دون إنشاء استدعاء جديد.":"لا توجد نتيجة استخراج معتمدة لهذا الطلب. لا تستخدمه كتأكيد لهوية المنتج.");button("تحديث حالة الطلب نفسه",()->loadProposal(proposalId));button("العودة إلى الصور",this::showSelection);return;}
   JSONObject identity=extraction.getJSONObject("identity"),quality=extraction.getJSONObject("quality");text("وضوح الصورة للاستخراج: "+(quality.optBoolean("usable")?"قابل للمراجعة البشرية":"غير كافٍ للاعتماد"));list("ملاحظات جودة المصدر",quality.optJSONArray("issues"));list("مواضع عدم اليقين",extraction.optJSONArray("uncertainties"));list("تحذيرات مقروءة على الملصق — لا تُعامل كتقييم سلامة كامل",extraction.optJSONArray("warnings"));text("النص المقروء من الصور:\n"+extraction.optString("ocrText"));text("الحجم المقروء: "+(optional(identity,"size").isEmpty()?"لم يُتحقق منه":optional(identity,"size"))+"\nيعرض هنا للمراجعة؛ نموذج بيانات التأكيد الحالي لا يحفظ حقل حجم مستقلًا.");
-  if(state.equals("confirmed")){text("تم تأكيد بيانات العبوة بشرّيًا، وحُفظ المنتج كمسودة تحتاج مراجعة علمية مستقلة.");button("عرض تفاصيل المنتج الحالية",()->host.productDetails(productId));return;}
+  if(state.equals("confirmed")){text("تم تأكيد بيانات العبوة بشرّيًا، وحُفظ المنتج كمسودة تحتاج مراجعة علمية مستقلة.");button("عرض تفاصيل المنتج الحالية",()->host.productDetails(productId));offerAdvisorPhoto(proposalId,proposal.getInt("productRevision")+1);return;}
   boolean allowed=state.equals("needs_human_review")&&quality.optBoolean("usable");JSONArray issues=quality.optJSONArray("issues");if(issues!=null)for(int i=0;i<issues.length();i++)if(issues.optString(i).equals("multiple_products")||issues.optString(i).equals("unreadable_label"))allowed=false;
   if(!allowed){text("حُجب تأكيد هذه القراءة. اختر صورًا أوضح لمنتج واحد؛ لن تُعتمد المكونات تلقائيًا.");button("العودة إلى الصور",this::showSelection);return;}
   text("طابق البيانات التالية مع العبوة وصحح أي قراءة غير مؤكدة قبل الحفظ:");
@@ -168,9 +173,18 @@ final class VisionScreen {
   }catch(JSONException error){status.setText("تعذر تجهيز تأكيد الهوية");}});
   button("العودة إلى الصور",this::showSelection);
  }
+ private void offerAdvisorPhoto(String proposal,int revision){
+  if(advisorScope==null)return;
+  final AdvisorUiScope.Photo pending=AdvisorUiScope.photo(advisorScope,proposal,productId,revision);
+  button("ربط نتيجة الصورة بالاستشارة بعد توثيق المنتج",()->{
+   if(!pending.usableFor(host.advisorScope())){status.setText("تغيّرت الاستشارة؛ لم تُربط الصورة");return;}
+   host.reusePhoto(pending);
+  });
+ }
  private void confirm(String proposal,JSONObject body){
   final String product=productId;final long version=contextVersion;
-  host.perform(client->client.request(path(product)+"/vision/"+proposal+"/confirm",body),response->{if(!current(product,version))return;content.removeAllViews();text("حُفظت مراجعة هوية المنتج كمسودة");text("إصدار المنتج: "+response.getInt("revision")+"\nالمراجعة العلمية لم تُنجز بهذا الإجراء.");button("فتح تفاصيل المنتج الحالية",()->host.productDetails(product));status.setText("تم حفظ البيانات البشرية المصححة؛ المنتج ما زال مسودة");},error->failure("confirm",error));
+  final String scopedPath=path(product)+"/vision/"+proposal+"/confirm"+proposalScope();
+  host.perform(client->client.request(scopedPath,body),response->{if(!current(product,version))return;content.removeAllViews();text("حُفظت مراجعة هوية المنتج كمسودة");text("إصدار المنتج: "+response.getInt("revision")+"\nالمراجعة العلمية لم تُنجز بهذا الإجراء.");button("فتح تفاصيل المنتج الحالية",()->host.productDetails(product));offerAdvisorPhoto(proposal,response.getInt("revision"));status.setText("تم حفظ البيانات البشرية المصححة؛ المنتج ما زال مسودة");},error->failure("confirm",error));
  }
  private void failure(String stage,Exception error){
   if((stage.equals("upload")||stage.equals("analyze"))&&productId!=null)showSelection();
