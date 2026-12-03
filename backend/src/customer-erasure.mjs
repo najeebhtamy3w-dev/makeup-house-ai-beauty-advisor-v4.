@@ -24,9 +24,17 @@ async function schema(db){
  const enabled=await db.prepare('PRAGMA foreign_keys').first();if(enabled?.foreign_keys!==1)throw Error('Foreign-key enforcement required');
  const rows=await db.prepare("SELECT name,sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all(),tables=new Set(rows.results.map(row=>row.name));
  if(required.some(table=>!tables.has(table)))throw Error('Required customer schema unavailable');
- const parents='customers|consultations|messages|routines|routine_products|outbox|customer_memory|ai_routine_proposals';
+ const scopedVision=tables.has('vision_session_images');
+ if(scopedVision){
+ const expected=[['vision_proposals','CASCADE'],['vision_session_images','SET NULL']];
+ for(const [table,action] of expected){
+  const keys=await db.prepare('PRAGMA foreign_key_list('+table+')').all();
+  if(!keys.results.some(key=>key.table==='consultations'&&key.from==='consultation_id'&&key.on_delete===action))throw Error('Unsupported vision ownership schema');
+ }
+ }
+ const parents='customers|consultations|messages|routines|routine_products|outbox|customer_memory|ai_routine_proposals|vision_proposals|vision_session_images';
  for(const row of rows.results){
- if(ownedTables.has(row.name))continue;
+ if(ownedTables.has(row.name)||(scopedVision&&['vision_proposals','vision_session_images'].includes(row.name)))continue;
  // An unrecognized new customer dependency must be explicitly supported before
  // claiming erasure. Do not guess ownership or flush unrelated global tables.
  if(new RegExp('\\bREFERENCES\\s+["`\\[]?(?:'+parents+')\\b','i').test(row.sql??'')||/\b(?:customer_id|consultation_id|routine_id)\b/i.test(row.sql??''))throw Error('Unsupported customer dependency');
@@ -42,6 +50,10 @@ function countSpecs(tables){
  ['outbox','SELECT COUNT(*) FROM outbox WHERE customer_id=?']];
  if(tables.has('customer_memory'))specs.push(['customerMemory','SELECT COUNT(*) FROM customer_memory WHERE customer_id=?']);
  if(tables.has('ai_routine_proposals'))specs.push(['aiRoutineProposals','SELECT COUNT(*) FROM ai_routine_proposals WHERE customer_id=?']);
+ if(tables.has('vision_session_images')){
+ specs.push(['visionProposals','SELECT COUNT(*) FROM vision_proposals WHERE consultation_id IN (SELECT id FROM consultations WHERE customer_id=?)']);
+ specs.push(['visionAssetScopes','SELECT COUNT(*) FROM vision_session_images WHERE consultation_id IN (SELECT id FROM consultations WHERE customer_id=?)']);
+ }
  return specs;
 }
 async function snapshot(db,customerId,tables){
@@ -60,6 +72,7 @@ function auditDeidentification(db,customerId,tables,guard,args){
  const conditions=["(action IN ('customer_create','customer_update','cloud_ai_consent_granted','cloud_ai_consent_revoked') AND entity_id=?)","(action IN ('routine_draft_created','routine_draft_updated') AND entity_id IN (SELECT id FROM routines WHERE customer_id=?))","(action IN ('outbox_created','outbox_approved','outbox_opened','outbox_sent_confirmed','outbox_cancelled') AND entity_id IN (SELECT id FROM outbox WHERE customer_id=?))"],values=[customerId,customerId,customerId];
  if(tables.has('customer_memory')){conditions.push("(action IN ('customer_memory_created','customer_memory_corrected','customer_memory_deleted') AND entity_id IN (SELECT customer_id||':'||memory_key FROM customer_memory WHERE customer_id=?))");values.push(customerId);}
  if(tables.has('ai_routine_proposals')){conditions.push("(action IN ('ai_routine_generated','ai_routine_deleted') AND entity_id IN (SELECT id FROM ai_routine_proposals WHERE customer_id=?))");values.push(customerId);}
+ if(tables.has('vision_session_images')){conditions.push("(action='vision_proposal_created' AND entity_id IN (SELECT id FROM vision_proposals WHERE consultation_id IN (SELECT id FROM consultations WHERE customer_id=?)))");values.push(customerId);}
  return db.prepare('UPDATE audit_events SET entity_id=NULL WHERE ('+conditions.join(' OR ')+') AND '+guard).bind(...values,...args);
 }
 export async function handleCustomerErasure(request,env,staff,url,clock=Date.now){

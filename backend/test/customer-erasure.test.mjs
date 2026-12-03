@@ -18,3 +18,21 @@ test('cross-customer routine reference blocks erasure without harming either cus
 test('rate limit blocks repeated password guessing',async()=>{const f=await fixture(),body=await f.body();for(let i=0;i<5;i++)assert.equal((await f.call('DELETE',{...body,managerPassword:randomHex()})).status,401);assert.equal((await f.call('DELETE',body)).status,429);});
 test('customer mutation immediately before transaction prevents stale deletion',async()=>{const f=await fixture(),body=await f.body();const db={...f.DB,batch:async statements=>{f.sqlite.exec("UPDATE customers SET cosmetic_profile_json='{\"goals\":\"changed\"}' WHERE id='a'");return f.DB.batch(statements);}};assert.equal((await f.call('DELETE',body,undefined,db)).status,409);assert.ok(f.sqlite.prepare("SELECT id FROM customers WHERE id='a'").get());assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM audit_events WHERE action='customer_data_erased'").get().n,0);});
 test('session revoked immediately before transaction cannot authorize erasure',async()=>{const f=await fixture(),body=await f.body();const db={...f.DB,batch:async statements=>{f.sqlite.exec('UPDATE sessions SET revoked=1');return f.DB.batch(statements);}};assert.equal((await f.call('DELETE',body,undefined,db)).status,409);assert.ok(f.sqlite.prepare("SELECT id FROM customers WHERE id='a'").get());});
+
+test('erasure removes only scoped vision results and leaves detached asset tombstones',async()=>{
+ const f=await fixture();
+ f.sqlite.exec(`INSERT INTO products(id,name) VALUES('p','Synthetic catalog');
+ INSERT INTO product_images(id,product_id,object_key) VALUES('ia','p','products/p/ia'),('ib','p','products/p/ib');
+ INSERT INTO ai_budget(month,limit_micro) VALUES('2026-12',100000);
+ INSERT INTO ai_requests(id,staff_id,month,reserved_micro,status) VALUES('bill-a','m','2026-12',1,'settled'),('bill-b','m','2026-12',1,'settled');
+ INSERT INTO vision_proposals(id,product_id,product_revision,staff_id,ai_request_id,images_json,status,consultation_id) VALUES
+ ('vision-a','p',1,'m','bill-a','[]','failed','ca'),('vision-b','p',1,'m','bill-b','[]','failed','cb');
+ INSERT INTO vision_session_images VALUES('ia','ca'),('ib','cb');
+ INSERT INTO audit_events(id,staff_id,action,entity_id) VALUES('audit-a','m','vision_proposal_created','vision-a');`);
+ assert.equal((await (await f.call()).json()).counts.visionProposals,1);
+ assert.equal((await f.call('DELETE',await f.body())).status,200);
+ assert.deepEqual(f.sqlite.prepare('SELECT id FROM vision_proposals').all().map(r=>r.id),['vision-b']);
+ assert.equal(f.sqlite.prepare("SELECT consultation_id FROM vision_session_images WHERE image_id='ia'").get().consultation_id,null);
+ assert.equal(f.sqlite.prepare("SELECT consultation_id FROM vision_session_images WHERE image_id='ib'").get().consultation_id,'cb');
+ assert.equal(f.sqlite.prepare("SELECT entity_id FROM audit_events WHERE id='audit-a'").get().entity_id,null);
+});

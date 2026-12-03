@@ -1,3 +1,4 @@
+import {visionConsultationScope,checkVisionGuard,visionAssetScope} from './vision-consultation.mjs';
 import {generateRouter} from './openrouter.mjs';
 import {handleBudgetStatus} from './budget-status.mjs';
 import {validateProduct} from './products.mjs';
@@ -65,26 +66,40 @@ export async function handleVision(request,env,staff,url,fetcher=fetch){
  try{
  if(proposalId){
  const proposal=await env.DB.prepare('SELECT * FROM vision_proposals WHERE id=? AND product_id=? AND staff_id=?').bind(proposalId,productId,staff.id).first();if(!proposal)return json({error:'Proposal not found'},404);
- if(request.method==='GET')return json({proposal:{id:proposal.id,productId,productRevision:proposal.product_revision,status:proposal.status,images:JSON.parse(proposal.images_json),extraction:proposal.extraction_json?JSON.parse(proposal.extraction_json):null,model:proposal.model,createdAt:proposal.created_at,confirmedAt:proposal.confirmed_at},scientificVerified:false});
+ let linked=null;
+ if(proposal.consultation_id){
+ if(url.searchParams.get('consultationId')!==proposal.consultation_id)return json({error:'Proposal not found'},404);
+ linked=await visionConsultationScope(env.DB,staff,proposal.consultation_id);if(linked.error)return json({error:'Proposal scope unavailable'},linked.error);
+ }
+ const storedImages=JSON.parse(proposal.images_json);
+ const useScope=visionAssetScope(storedImages.map(image=>image.id),linked?.consultationId,{acquired:!!linked});
+ if(!await checkVisionGuard(env.DB,useScope)||linked&&!await checkVisionGuard(env.DB,linked))return json({error:'Image scope changed'},409);
+ if(request.method==='GET')return json({proposal:{id:proposal.id,productId,productRevision:proposal.product_revision,status:proposal.status,images:storedImages,extraction:proposal.extraction_json?JSON.parse(proposal.extraction_json):null,model:proposal.model,createdAt:proposal.created_at,confirmedAt:proposal.confirmed_at},scientificVerified:false});
  const input=await read(request);if(!exact(input,['expectedRevision','confirmed','product'])||input.confirmed!==true||input.expectedRevision!==proposal.product_revision||!exact(input.product,['name','brand','variant','barcode','ingredients']))return json({error:'Explicit reviewed product confirmation required'},400);
  const fields=validateProduct(input.product);if(!fields)return json({error:'Invalid reviewed product fields'},400);
  const confirmation=JSON.stringify({expectedRevision:input.expectedRevision,product:input.product});
  if(proposal.status==='confirmed')return proposal.confirm_json===confirmation?json({id:proposalId,productId,revision:proposal.product_revision+1,status:'draft',idempotent:true}):json({error:'Confirmation conflict'},409);
  if(proposal.status!=='needs_human_review')return json({error:'Proposal is not ready for confirmation'},409);
  const extraction=validateVisionExtraction(JSON.parse(proposal.extraction_json));if(!extraction?.quality.usable||extraction.quality.issues.includes('multiple_products')||extraction.quality.issues.includes('unreadable_label'))return json({error:'Clear single-product images required before confirmation'},422);
- const stored=JSON.parse(proposal.images_json),current=await images(env,productId,stored.map(i=>i.id));if(JSON.stringify(current.metadata)!==JSON.stringify(stored))return json({error:'Proposal image source changed'},409);
+ const stored=storedImages,current=await images(env,productId,stored.map(i=>i.id));if(JSON.stringify(current.metadata)!==JSON.stringify(stored))return json({error:'Proposal image source changed'},409);
  const nonce=crypto.randomUUID();
  const result=await env.DB.batch([
- env.DB.prepare(`UPDATE products SET name=?,brand=?,variant=?,barcode=?,ingredients_json=?,revision=revision+1,review_status='draft',evidence_json=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=? AND EXISTS(SELECT 1 FROM vision_proposals WHERE id=? AND staff_id=? AND status='needs_human_review') AND (? IS NULL OR NOT EXISTS(SELECT 1 FROM products WHERE barcode=? AND id<>?)) AND ${guards(stored)}`).bind(...fields,productId,proposal.product_revision,proposalId,staff.id,fields[3],fields[3],productId,...imageArgs(productId,stored)),
+ env.DB.prepare(`UPDATE products SET name=?,brand=?,variant=?,barcode=?,ingredients_json=?,revision=revision+1,review_status='draft',evidence_json=NULL,updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=? AND EXISTS(SELECT 1 FROM vision_proposals WHERE id=? AND staff_id=? AND status='needs_human_review') AND (? IS NULL OR NOT EXISTS(SELECT 1 FROM products WHERE barcode=? AND id<>?)) AND ${guards(stored)}${linked?' AND '+linked.sql:''} AND ${useScope.sql}`).bind(...fields,productId,proposal.product_revision,proposalId,staff.id,fields[3],fields[3],productId,...imageArgs(productId,stored),...(linked?.args??[]),...useScope.args),
  env.DB.prepare("UPDATE vision_proposals SET status='confirmed',confirm_json=?,confirm_token=?,confirmed_at=CURRENT_TIMESTAMP WHERE id=? AND staff_id=? AND status='needs_human_review' AND changes()=1").bind(confirmation,nonce,proposalId,staff.id),
  env.DB.prepare("INSERT INTO audit_events(id,staff_id,action,entity_id) SELECT ?,?,'vision_identity_confirmed',? WHERE EXISTS(SELECT 1 FROM vision_proposals WHERE id=? AND confirm_token=?)").bind(crypto.randomUUID(),staff.id,productId,proposalId,nonce)]);
  return result[0].meta.changes===1&&result[1].meta.changes===1?json({id:proposalId,productId,revision:proposal.product_revision+1,status:'draft',scientificVerified:false}):json({error:'Product or source revision conflict'},409);
  }
  if(env.AI_ENABLED!=='true'||env.AI_VISION_ENABLED!=='true'||env.AI_PROVIDER!=='openrouter'||!env.OPENROUTER_API_KEY||!env.OPENROUTER_MODEL||!env.IMAGES)return json({error:'Vision unavailable'},503);
- const input=await read(request);if(!exact(input,['requestId','expectedRevision','imageIds','confirmedProductOnly'])||typeof input.requestId!=='string'||!idPattern.test(input.requestId)||input.confirmedProductOnly!==true||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1||!Array.isArray(input.imageIds)||input.imageIds.length<1||input.imageIds.length>3||input.imageIds.some(id=>typeof id!=='string'||!idPattern.test(id))||new Set(input.imageIds).size!==input.imageIds.length)return json({error:'Explicit product-only image request required'},400);
+ const input=await read(request),hasScope=Object.hasOwn(input??{},'consultationId');if(!exact(input,['requestId','expectedRevision','imageIds','confirmedProductOnly',...(hasScope?['consultationId']:[])])||(hasScope&&(typeof input.consultationId!=='string'||!idPattern.test(input.consultationId)))||typeof input.requestId!=='string'||!idPattern.test(input.requestId)||input.confirmedProductOnly!==true||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1||!Array.isArray(input.imageIds)||input.imageIds.length<1||input.imageIds.length>3||input.imageIds.some(id=>typeof id!=='string'||!idPattern.test(id))||new Set(input.imageIds).size!==input.imageIds.length)return json({error:'Explicit product-only image request required'},400);
+ const linked=hasScope?await visionConsultationScope(env.DB,staff,input.consultationId):null;
+ if(linked?.error)return json({error:'Consultation scope unavailable'},linked.error);
+ const linkedSql=linked?' AND '+linked.sql:'',linkedArgs=linked?.args??[];
  const product=await env.DB.prepare('SELECT id,name,brand,variant,revision FROM products WHERE id=?').bind(productId).first();if(!product)return json({error:'Product not found'},404);if(product.revision!==input.expectedRevision)return json({error:'Product revision changed'},409);
- const prior=await env.DB.prepare('SELECT product_id,product_revision,staff_id,images_json,status FROM vision_proposals WHERE id=?').bind(input.requestId).first();
- if(prior){const same=prior.product_id===productId&&prior.product_revision===input.expectedRevision&&prior.staff_id===staff.id&&JSON.stringify(JSON.parse(prior.images_json).map(i=>i.id))===JSON.stringify(input.imageIds);return same?json({id:input.requestId,status:prior.status,idempotent:true,scientificVerified:false}):json({error:'Request identity conflict'},409);}
+ const prior=await env.DB.prepare('SELECT product_id,product_revision,staff_id,images_json,status,consultation_id FROM vision_proposals WHERE id=?').bind(input.requestId).first();
+ if(prior){const same=(prior.consultation_id??null)===(linked?.consultationId??null)&&prior.product_id===productId&&prior.product_revision===input.expectedRevision&&prior.staff_id===staff.id&&JSON.stringify(JSON.parse(prior.images_json).map(i=>i.id))===JSON.stringify(input.imageIds);return same?json({id:input.requestId,status:prior.status,idempotent:true,scientificVerified:false}):json({error:'Request identity conflict'},409);}
+ const assets=visionAssetScope(input.imageIds,linked?.consultationId);
+ const acquired=visionAssetScope(input.imageIds,linked?.consultationId,{acquired:!!linked});
+ if(!await checkVisionGuard(env.DB,assets))return json({error:'Image belongs to a different vision scope'},409);
  let source;try{source=await images(env,productId,input.imageIds);}catch{return json({error:'Product image source, quality or format unavailable'},422);}
  const cap=Number(env.AI_VISION_REQUEST_RESERVE_MICRO??env.AI_REQUEST_RESERVE_MICRO);if(!Number.isSafeInteger(cap)||cap<=0||cap>1000000)return json({error:'Vision budget unavailable'},503);
  // A new image inference cannot rely on post-call accounting alone. Require the
@@ -95,13 +110,14 @@ export async function handleVision(request,env,staff,url,fetcher=fetch){
  const month=new Date().toISOString().slice(0,7),requestId=crypto.randomUUID();
  // Reservation and claim are one transaction; concurrent identical requests cannot generate twice.
  const reserve=await env.DB.batch([
- env.DB.prepare(`INSERT INTO ai_requests(id,staff_id,month,reserved_micro,status) SELECT ?,?,?,?,'reserved' FROM ai_budget WHERE month=? AND spent+reserved+?<=limit_micro AND NOT EXISTS(SELECT 1 FROM vision_proposals WHERE id=?) AND EXISTS(SELECT 1 FROM products WHERE id=? AND revision=?) AND ${guards(source.metadata)}`).bind(requestId,staff.id,month,cap,month,cap,input.requestId,productId,product.revision,...imageArgs(productId,source.metadata)),
- env.DB.prepare("INSERT INTO vision_proposals(id,product_id,product_revision,staff_id,ai_request_id,images_json,status) SELECT ?,?,?,?,?,?,'processing' WHERE EXISTS(SELECT 1 FROM ai_requests WHERE id=? AND status='reserved')").bind(input.requestId,productId,product.revision,staff.id,requestId,JSON.stringify(source.metadata),requestId),
+ env.DB.prepare(`INSERT INTO ai_requests(id,staff_id,month,reserved_micro,status) SELECT ?,?,?,?,'reserved' FROM ai_budget WHERE month=? AND spent+reserved+?<=limit_micro AND NOT EXISTS(SELECT 1 FROM vision_proposals WHERE id=?) AND EXISTS(SELECT 1 FROM products WHERE id=? AND revision=?) AND ${guards(source.metadata)}${linkedSql} AND ${assets.sql}`).bind(requestId,staff.id,month,cap,month,cap,input.requestId,productId,product.revision,...imageArgs(productId,source.metadata),...linkedArgs,...assets.args),
+ env.DB.prepare("INSERT INTO vision_proposals(id,product_id,product_revision,staff_id,ai_request_id,images_json,status,consultation_id) SELECT ?,?,?,?,?,?,'processing',? WHERE EXISTS(SELECT 1 FROM ai_requests WHERE id=? AND status='reserved')").bind(input.requestId,productId,product.revision,staff.id,requestId,JSON.stringify(source.metadata),linked?.consultationId??null,requestId),
+ ...(linked?input.imageIds.map(imageId=>env.DB.prepare("INSERT OR IGNORE INTO vision_session_images(image_id,consultation_id) SELECT ?,? WHERE EXISTS(SELECT 1 FROM ai_requests WHERE id=? AND status='reserved')").bind(imageId,linked.consultationId,requestId)):[]),
  env.DB.prepare("UPDATE ai_budget SET reserved=reserved+? WHERE month=? AND EXISTS(SELECT 1 FROM ai_requests WHERE id=? AND status='reserved')").bind(cap,month,requestId)]);
- if(reserve.some(r=>r.meta.changes!==1))return json({error:'Budget or source context unavailable'},429);
+ if([reserve[0],reserve[1],reserve.at(-1)].some(r=>r.meta.changes!==1))return json({error:'Budget or source context unavailable'},429);
  let invoked=false;
  try{
- const authorized=await env.DB.prepare(`SELECT id FROM products WHERE id=? AND revision=? AND ${guards(source.metadata)} AND EXISTS(SELECT 1 FROM staff WHERE id=? AND active=1 AND role='manager')`).bind(productId,product.revision,...imageArgs(productId,source.metadata),staff.id).first();
+ const authorized=await env.DB.prepare(`SELECT id FROM products WHERE id=? AND revision=? AND ${guards(source.metadata)} AND EXISTS(SELECT 1 FROM staff WHERE id=? AND active=1 AND role='manager')${linkedSql} AND ${acquired.sql}`).bind(productId,product.revision,...imageArgs(productId,source.metadata),staff.id,...linkedArgs,...acquired.args).first();
  if(!authorized){const release=await env.DB.batch([env.DB.prepare("UPDATE ai_budget SET reserved=reserved-? WHERE month=? AND EXISTS(SELECT 1 FROM ai_requests WHERE id=? AND status='reserved')").bind(cap,month,requestId),env.DB.prepare("UPDATE ai_requests SET status='settled',actual_micro=0 WHERE id=? AND status='reserved'").bind(requestId),env.DB.prepare("UPDATE vision_proposals SET status='failed' WHERE id=? AND status='processing'").bind(input.requestId)]);if(release.some(r=>r.meta.changes!==1))throw Error('Release failed');return json({error:'Image authorization changed'},409);}
  invoked=true;
  const output=await generateRouter(env,{instructions,input:JSON.stringify({selectedProduct:product,images:source.metadata.map(({id,type,width,height})=>({id,type,width,height}))}),imageInputs:source.inputs,maxOutputTokens:2048,toolChoice:'none'},fetcher);
@@ -110,9 +126,10 @@ export async function handleVision(request,env,staff,url,fetcher=fetch){
  let extraction;try{extraction=validateVisionExtraction(JSON.parse(output.text));}catch{}
  if(!extraction){await env.DB.prepare("UPDATE vision_proposals SET status='failed' WHERE id=? AND status='processing'").bind(input.requestId).run();return json({error:'Vision extraction rejected',requestId},422);}
  const saved=await env.DB.batch([
- env.DB.prepare(`UPDATE vision_proposals SET extraction_json=?,model=?,status='needs_human_review' WHERE id=? AND status='processing' AND EXISTS(SELECT 1 FROM products WHERE id=? AND revision=?) AND ${guards(source.metadata)} AND EXISTS(SELECT 1 FROM staff WHERE id=? AND active=1 AND role='manager')`).bind(JSON.stringify(extraction),typeof output.model==='string'?output.model.slice(0,150):env.OPENROUTER_MODEL,input.requestId,productId,product.revision,...imageArgs(productId,source.metadata),staff.id),
+ env.DB.prepare(`UPDATE vision_proposals SET extraction_json=?,model=?,status='needs_human_review' WHERE id=? AND status='processing' AND EXISTS(SELECT 1 FROM products WHERE id=? AND revision=?) AND ${guards(source.metadata)} AND EXISTS(SELECT 1 FROM staff WHERE id=? AND active=1 AND role='manager')${linkedSql} AND ${acquired.sql}`).bind(JSON.stringify(extraction),typeof output.model==='string'?output.model.slice(0,150):env.OPENROUTER_MODEL,input.requestId,productId,product.revision,...imageArgs(productId,source.metadata),staff.id,...linkedArgs,...acquired.args),
  env.DB.prepare("INSERT INTO audit_events(id,staff_id,action,entity_id) SELECT ?,?,'vision_proposal_created',? WHERE changes()=1").bind(crypto.randomUUID(),staff.id,input.requestId)]);
  if(saved[0].meta.changes!==1){await env.DB.prepare("UPDATE vision_proposals SET status='failed' WHERE id=? AND status='processing'").bind(input.requestId).run();return json({error:'Product or image context changed',requestId},409);}
+ if(linked&&!await checkVisionGuard(env.DB,linked))return json({error:'Consultation scope changed',requestId},409);
  return json({id:input.requestId,status:'needs_human_review',extraction,requestId,scientificVerified:false},201);
  }catch{if(invoked)await env.DB.prepare("UPDATE ai_requests SET status='uncertain' WHERE id=? AND status='reserved'").bind(requestId).run();await env.DB.prepare("UPDATE vision_proposals SET status='uncertain' WHERE id=? AND status='processing'").bind(input.requestId).run();return json({error:'Vision unavailable; request outcome requires review',requestId},503);}
  }catch{return json({error:'Vision storage unavailable; verify schema'},503);}
