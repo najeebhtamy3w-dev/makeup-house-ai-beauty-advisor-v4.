@@ -1,0 +1,45 @@
+import {normalizeArabicForRouting,isTopicReset} from './scientific.mjs';
+const correction=/^(?:لا[،,\s]+(?:قصدي|اقصد)|تصحيح(?:[،:\s]|$))/u;
+const rejection=/^(?:(?:لا)[،,\s]+)?(?:مش|مو|ليس)\s+(?:هذا|هاذا|ذا|هذي|هذه|ذي)\s+(?:المنتج|الصنف)(?=$|[،,.!؟\s])/u;
+const cues={
+ safety:/حساسي|تهيج|تحسس|تورم|حرق|حامل|رضاع|allerg|swelling/iu,
+ skin:/بشر|الخد|الجبه|الجبهة|جفاف|دهني|ناشف|ترطيب|skin/iu,
+ hair:/شعر|تساقط|hair/iu,scalp:/فروة|قشرة|scalp/iu,
+ ingredients:/مكون|inci|ingredient/iu,formulation:/تركيب|تفاعل|formulat|interact/iu,
+ product:/منتج|صنف|صورته|product/iu,comparison:/قارن|مقارن|فرق|compare/iu,
+ routine:/روتين|ترتيب الاستخدام|routine/iu,research:/دراس|ابحاث|مراجعة علمية|study|research/iu,
+ evidence:/دليل|ادلة|مصدر|evidence/iu,inventory:/مخزون|متوفر|توفر|stock/iu,
+ vision:/صورة|صورته|image/iu,memory:/تذكر|قلت لك|memory/iu
+};
+const priorities={
+ skin:['lookup_verified_ingredient','search_general_knowledge'],hair:['lookup_verified_ingredient','search_general_knowledge'],
+ scalp:['lookup_verified_ingredient','search_general_knowledge'],ingredients:['lookup_verified_ingredient','read_confirmed_product'],
+ formulation:['check_ingredient_interactions','get_selected_knowledge_graph'],product:['read_confirmed_product','search_verified_products'],
+ comparison:['compare_selected_products','review_selected_product_evidence'],routine:['check_ingredient_interactions','read_confirmed_product'],
+ safety:['check_ingredient_interactions','read_confirmed_product'],research:['search_scientific_literature','review_selected_product_evidence'],
+ evidence:['review_selected_product_evidence','get_selected_knowledge_graph'],inventory:['check_local_availability'],
+ vision:['read_confirmed_product','search_verified_products'],memory:['retrieve_customer_memory']
+};
+function answerText(body){
+ try{const parsed=JSON.parse(body);return typeof parsed?.answer==='string'?parsed.answer:'';}catch{return body;}
+}
+// Anchors point into already-authorized recent history. They are hints for
+// model routing, never new clinical facts, product IDs or permissions.
+export function dialogueFocus(question,history){
+ const q=normalizeArabicForRouting(question).trim(),last=history.length-1;
+ const priorUser=history.findLastIndex(turn=>turn.role==='user');
+ const latestCorrectionTurn=correction.test(q)?'current':priorUser>=0&&correction.test(normalizeArabicForRouting(history[priorUser].body).trim())?priorUser:null;
+ const lastAnswer=last>=0&&history[last].role==='assistant'?answerText(history[last].body):'';
+ const marks=lastAnswer.match(/[؟?]/gu)?.length??0;
+ const short=q.split(/\s+/u).length<=6&&q.length<=100;
+ const followUp=short&&marks>0&&priorUser>=0&&!isTopicReset(question)
+  ?{assistantQuestionTurn:last,precedingUserTurn:priorUser,ambiguous:marks>1}:null;
+ const direct=Object.keys(cues).filter(name=>cues[name].test(q));
+ const priorContext=short&&priorUser>=0&&!direct.length?normalizeArabicForRouting(history[priorUser].body):'';
+ const specialties=direct.length?direct:Object.keys(cues).filter(name=>cues[name].test(priorContext));
+ return {latestCorrectionTurn,followUp,specialties,preferredTools:[...new Set(specialties.flatMap(name=>priorities[name]??[]))]};
+}
+export function requiresProductReselection(question,inherited,explicit){
+ if(!rejection.test(normalizeArabicForRouting(question).trim()))return false;
+ return !Array.isArray(explicit)||!explicit.length||explicit.some(id=>inherited.includes(id));
+}

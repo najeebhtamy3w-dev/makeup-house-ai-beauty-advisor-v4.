@@ -10,7 +10,7 @@ const specialties=[
 export function normalizeArabicForRouting(value){
  return value.normalize('NFKC').replace(/[\u064B-\u065F\u0670\u0640]/gu,'').replace(/[أإآٱ]/gu,'ا').replace(/ى/gu,'ي');
 }
-const topicReset=/^(?:موضوع جديد|سؤال جديد|خلينا نغير الموضوع|خلينا في موضوع ثاني|خلينا نتكلم عن|نشتي نتكلم عن|اشتي نتكلم عن|نرجع لموضوع|new topic)(?=\s|[:،,.!؟]|$)/iu;
+const topicReset=/^(?:موضوع جديد|سؤال جديد|خلينا نغير الموضوع|خلينا في موضوع ثاني|خلينا بموضوع ثاني|خلينا بموضوع جديد|خلينا نتكلم عن|نشتي نتكلم عن|اشتي نتكلم عن|نرجع لموضوع|new topic)(?=\s|[:،,.!؟]|$)/iu;
 export function activeConversation(question,history=[]){
  if(isTopicReset(question))return {history:[],reset:true};
  let start=0,reset=false;

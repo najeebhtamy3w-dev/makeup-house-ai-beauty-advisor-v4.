@@ -27,11 +27,23 @@ function fitTranscript(messages,critical){
  }
  return packed;
 }
+function toolSignature(call){
+ const {name,arguments:raw}=call.function;
+ if(typeof raw!=='string'||raw.length>1000)throw Error('Invalid tool arguments');
+ let args=JSON.parse(raw);
+ if(['search_verified_products','search_general_knowledge','lookup_verified_ingredient'].includes(name)&&args&&
+  typeof args==='object'&&!Array.isArray(args)&&Object.keys(args).length===1&&typeof args.query==='string'&&args.query.length<=100){
+  args={query:args.query.trim()};
+ }
+ return JSON.stringify([name,args]);
+}
 export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserveMicro=Math.floor(capMicro/2),fetcher=fetch,maxCalls=2,scope={}}){
  if(typeof authorize!=='function'||!Number.isSafeInteger(capMicro)||capMicro<=0)throw new Error('Invalid agent authorization');
  if(!Number.isSafeInteger(perCallReserveMicro)||perCallReserveMicro<=0||perCallReserveMicro>capMicro)throw new Error('Invalid call reserve');
  if(!Number.isSafeInteger(maxCalls)||maxCalls<1||maxCalls>4)throw new Error('Invalid stage limit');
- const tools=availableSemanticTools(env,scope),toolScope={...scope,fetcher,researchEnabled:env.RESEARCH_ENABLED==='true',inventoryEnabled:env.AI_INVENTORY_TOOLS_ENABLED==='true',memoryEnabled:env.AI_CUSTOMER_MEMORY_ENABLED==='true'},availability=new Map();
+ const priority=Array.isArray(scope.preferredTools)?scope.preferredTools:[];
+ const rank=name=>priority.includes(name)?priority.indexOf(name):priority.length;
+ const tools=availableSemanticTools(env,scope).sort((a,b)=>rank(a.function.name)-rank(b.function.name)),toolScope={...scope,fetcher,researchEnabled:env.RESEARCH_ENABLED==='true',inventoryEnabled:env.AI_INVENTORY_TOOLS_ENABLED==='true',memoryEnabled:env.AI_CUSTOMER_MEMORY_ENABLED==='true'},availability=new Map();
  let spent=0,interactionPrecaution=false;
  function requireCallReserve(){if(capMicro-spent<perCallReserveMicro)throw new Error('Insufficient remaining agent budget');}
  async function invoke(extra){
@@ -50,16 +62,21 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
   const result=await invoke({tools,toolChoice:final?'none':'auto',toolMessages:transcript});
   if(!result.toolCalls)return {...result,actualMicro:spent,availability:[...availability.values()],interactionPrecaution};
   if(final)throw new Error('Agent stage limit');
+  const signaturesById=new Map(),stageSignatures=new Set();
   for(const call of result.toolCalls){
    if(!tools.some(t=>t.function.name===call.function?.name))throw Error('Tool not authorized');
    if(typeof call.id!=='string'||!call.id||call.id.length>128||ids.has(call.id)||call.type!=='function')throw new Error('Invalid tool call');
-   const signature=JSON.stringify([call.function?.name,JSON.parse(call.function?.arguments)]);
+   const signature=toolSignature(call);
    if(signatures.has(signature))throw new Error('Repeated tool call');
-   signatures.add(signature);ids.add(call.id);
+   signaturesById.set(call.id,signature);stageSignatures.add(signature);ids.add(call.id);
   }
   // Do not query data sources if budget cannot cover a response using them.
   requireCallReserve();
+  const executions=new Map();
   const results=await Promise.all(result.toolCalls.map(async call=>{
+   const signature=signaturesById.get(call.id);
+   let execution=executions.get(signature);
+   if(!execution){execution=(async()=>{
    if(!await authorize({spentMicro:spent,remainingMicro:capMicro-spent}))throw Error('Agent authorization denied');
    const output=await executeSemanticTool(env.DB,call,toolScope),content=JSON.stringify(output);
    if(content.length>3500)throw Error('Unsafe tool result');
@@ -71,12 +88,16 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
    }else if(call.function.name==='search_scientific_literature'){
     if(!researchToolResultSafe(output))throw Error('Unsafe research result');
    }else if(redactContact(content)!==content)throw Error('Unsafe tool result');
+   return {output,content};
+   })();executions.set(signature,execution);}
+   const {output,content}=await execution;
    if(criticalResult(call.function.name,output)){
     critical.add(call.id);
     if(['check_ingredient_interactions','get_selected_knowledge_graph'].includes(call.function.name))interactionPrecaution=true;
    }
    return {role:'tool',tool_call_id:call.id,content};
   }));
+  for(const signature of stageSignatures)signatures.add(signature);
   transcript=fitTranscript([...transcript,{role:'assistant',content:null,tool_calls:result.toolCalls},...results],critical);
  }
  throw new Error('Agent stage limit');
