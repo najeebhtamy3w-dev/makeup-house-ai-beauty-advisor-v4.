@@ -27,8 +27,8 @@ export async function settleAdvisorSpend(db,{id,month,cap},actual){
  if(!Number.isSafeInteger(actual)||actual<0||actual>cap)return false;
  try{
   const rows=await db.batch([
-   db.prepare("UPDATE ai_budget SET reserved=reserved-?,spent=spent+? WHERE month=? AND reserved>=? AND EXISTS(SELECT 1 FROM ai_requests WHERE id=? AND month=? AND reserved_micro=? AND status='reserved')").bind(cap,actual,month,cap,id,month,cap),
-   db.prepare("UPDATE ai_requests SET status='settled',actual_micro=? WHERE id=? AND month=? AND reserved_micro=? AND status='reserved' AND changes()=1").bind(actual,id,month,cap)
+   db.prepare("UPDATE ai_budget SET reserved=reserved-?,spent=spent+? WHERE month=? AND reserved>=? AND EXISTS(SELECT 1 FROM ai_requests WHERE id=? AND month=? AND reserved_micro=? AND status='uncertain')").bind(cap,actual,month,cap,id,month,cap),
+   db.prepare("UPDATE ai_requests SET status='settled',actual_micro=? WHERE id=? AND month=? AND reserved_micro=? AND status='uncertain' AND changes()=1").bind(actual,id,month,cap)
   ]);
   if(rows.length===2&&rows.every(row=>row.meta.changes===1))return true;
  }catch{ /* The transaction may have committed without an acknowledgement. */ }

@@ -16,7 +16,7 @@ import {customerContext} from './customer-context.mjs';
 import {scientificReviewContext,applyScientificReview} from './advisor-orchestration.mjs';
 import {ingredientContext} from './ingredient-context.mjs';
 import {detectEvidenceConflicts} from './evidence-conflict.mjs';
-import {validateScientificOutput} from './scientific-output.mjs';
+import {validateScientificOutput,groundNamedProductProse} from './scientific-output.mjs';
 import {redactContact} from './privacy.mjs';
 import {retrieveAnalyses} from './analysis-cache.mjs';
 import {retrieveEvidence} from './knowledge.mjs';
@@ -92,17 +92,17 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  if(context.length>24000)return json({error:'Context too large'},413);
  if(!await scienceAuthorized())return json({error:'Scientific knowledge changed; review current context'},409);
  const month=new Date().toISOString().slice(0,7),id=crypto.randomUUID();
- // D1 batch is transactional; insert only if the budget update can be made.
+ // Keep admission conservative across process loss: until the request
+ // settles, its outcome is unconfirmed, even if dispatch never happens.
  const result=await env.DB.batch([
- env.DB.prepare("INSERT INTO ai_requests(id,staff_id,month,reserved_micro,status) SELECT ?,?,?,?,'reserved' FROM ai_budget WHERE month=? AND spent+reserved+?<=limit_micro").bind(id,staff.id,month,cap,month,cap),
- env.DB.prepare("UPDATE ai_budget SET reserved=reserved+? WHERE month=? AND EXISTS(SELECT 1 FROM ai_requests WHERE id=? AND status='reserved')").bind(cap,month,id)
+ env.DB.prepare("INSERT INTO ai_requests(id,staff_id,month,reserved_micro,status) SELECT ?,?,?,?,'uncertain' FROM ai_budget WHERE month=? AND spent+reserved+?<=limit_micro").bind(id,staff.id,month,cap,month,cap),
+ env.DB.prepare("UPDATE ai_budget SET reserved=reserved+? WHERE month=? AND EXISTS(SELECT 1 FROM ai_requests WHERE id=? AND status='uncertain')").bind(cap,month,id)
  ]);
  if(result[0].meta.changes!==1||result[1].meta.changes!==1)return json({error:'AI budget unavailable'},429);
  const meter=observeAdvisorSpend(fetcher),transport=meter.transport,reservation={id,month,cap};
  let settled=false;
  const settle=async(actual)=>{settled=await settleAdvisorSpend(env.DB,reservation,actual);return settled;};
  const releaseUnused=()=>settle(0);
- const holdUncertain=async()=>{try{await env.DB.prepare("UPDATE ai_requests SET status='uncertain' WHERE id=? AND status='reserved'").bind(id).run();}catch{}};
  try{
  if(!await scienceAuthorized()){const released=await releaseUnused();return json({error:released?'Scientific knowledge changed before inference':'Settlement verification required'},released?409:503);}
  if(customerId!==null){
@@ -149,12 +149,12 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  const cost=output.usage?.cost;
  const generationCost=agentEnabled?output.actualMicro:typeof cost==='number'&&Number.isFinite(cost)&&cost>=0?Math.ceil(cost*1000000):null;
  const actual=Number.isSafeInteger(generationCost)&&generationCost>=0?generationCost+embeddingCost:null;
- if(!Number.isSafeInteger(actual)||actual<0||actual!==meter.knownWithin(cap)){await holdUncertain();return json({error:'AI cost verification required'},503);}
+ if(!Number.isSafeInteger(actual)||actual<0||actual!==meter.knownWithin(cap))return json({error:'AI cost verification required'},503);
  if(!await settle(actual))return json({error:'Settlement verification required'},503);
  if(!await authorize())return json({error:'Customer consent or context changed',requestId:id},409);
  const parsed=validateScientificOutput(output.text,products,evidence);
  if(!parsed)return json({error:'Scientific output rejected',requestId:id},502);
- const validated=enforceIndividualSuitability(applyScientificReview(parsed,review,{interactionPrecaution:output.interactionPrecaution===true}),suitability);
+ const validated=enforceIndividualSuitability(applyScientificReview(groundNamedProductProse(parsed,products),review,{interactionPrecaution:output.interactionPrecaution===true}),suitability);
  const memoryCondition=memoryEnabled?await customerMemoryWriteCondition(env.DB,staff,customerId,persistentMemory.fingerprint):null;
  if(memoryEnabled&&!memoryCondition)return json({error:'Customer memory or consent changed',requestId:id},409);
  const cloudCondition=customerId===null?null:customerCloudWriteCondition(staff,customerId,cloudSnapshot);
@@ -177,8 +177,8 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  }catch{
  if(!settled){
  const known=meter.knownWithin(cap);
- if(known===null)await holdUncertain();
- else if(!await settle(known))return json({error:'Settlement verification required'},503);
+ if(known===null)return json({error:'AI request unavailable'},503);
+ if(!await settle(known))return json({error:'Settlement verification required'},503);
  else if(!meter.attempted)return json({error:'AI request blocked before provider dispatch'},409);
  }
  return json({error:'AI request unavailable'},503);

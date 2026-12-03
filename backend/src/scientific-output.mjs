@@ -17,3 +17,23 @@ export function validateScientificOutput(raw,products=[],evidence=[]){
  if(a.kind!=='advice'&&a.claims.length)return null;
  return a;
 }
+
+// Exact catalog-name references belong in reviewed claims, not model prose.
+// This is deliberately not a semantic detector for pronouns or paraphrases.
+const nameTokens=value=>typeof value==='string'?
+ value.normalize('NFKC').toLowerCase().replace(/[\u0640\u064b-\u065f\u0670]/gu,'').match(/[\p{L}\p{N}]+/gu)??[]:[];
+export function groundNamedProductProse(output,products){
+ const names=products.map(p=>nameTokens(p.name)).filter(tokens=>tokens.join('').length>=4);
+ const namesProduct=text=>{
+  const words=nameTokens(text);
+  return names.some(name=>words.some((word,index)=>word===name[0]&&name.every((token,i)=>words[index+i]===token)));
+ };
+ const answerBlocked=namesProduct(output.answer);
+ const limitations=output.limitations.filter(text=>!namesProduct(text));
+ if(!answerBlocked&&limitations.length===output.limitations.length)return output;
+ const safe={advice:'أعرض فقط ما تدعمه الأدلة المراجعة في قسم الادعاءات، إن وُجد. لا أستطيع تأكيد ادعاء إضافي عن المنتج.',
+ clarification:'أحتاج توضيحًا قبل ربط السؤال بالمنتج المختار. ما المعلومة التي تريد التحقق منها؟',
+ referral:'الأفضل مراجعة مختص؛ لا يمكن الاعتماد هنا على توصية استخدام للمنتج.',
+ out_of_scope:'هذا الطلب خارج نطاق الاستشارة التجميلية.'};
+ return {...output,answer:answerBlocked?safe[output.kind]:output.answer,limitations:['استُبعد نص عن المنتج غير مرتبط باستشهاد مراجع.',...limitations].slice(0,8)};
+}

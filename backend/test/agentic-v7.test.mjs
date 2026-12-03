@@ -94,6 +94,33 @@ test('equivalent repeated tool calls execute once, with a response paired to eac
  assert.equal(reads,1);assert.equal(result.actualMicro,20);
 });
 
+test('selected catalog identity cannot carry ungrounded claims through response prose, while general guidance survives',async()=>{
+ const f=fixture([],'["p"]');
+ try{
+  const outcome=await f.call('أشتي أراجع الأدلة للمنتج',async()=>response({
+   kind:'advice',answer:'مرطب أول يضمن نتيجة فورية',claims:[],limitations:['مرطب أول آمن لكل الناس']
+  }));
+  assert.equal(outcome.status,200);const body=await outcome.json();
+  assert.ok(!JSON.stringify(body).includes('يضمن نتيجة فورية'));
+  assert.ok(!JSON.stringify(body).includes('آمن لكل الناس'));
+  assert.equal((await f.call('كيف أفهم ملصق المكونات بشكل عام؟',async()=>response(),{productIds:[]})).status,200);
+  const saved=JSON.parse(f.sqlite.prepare("SELECT body FROM messages WHERE role='assistant' ORDER BY rowid DESC LIMIT 1").get().body);
+  assert.equal(saved.answer,'إرشاد تجميلي عام للاختبار');
+ }finally{f.sqlite.close();}
+});
+test('the database already retains a reviewable unconfirmed reservation at dispatch',async()=>{
+ const f=fixture();
+ try{
+  let atDispatch;
+  const r=await f.call('ذلحين أشتي أعرف عن العناية العامة',async()=>{
+   atDispatch={...f.sqlite.prepare('SELECT status,actual_micro FROM ai_requests').get(),...f.sqlite.prepare('SELECT spent,reserved FROM ai_budget').get()};
+   throw new Error('synthetic interruption');
+  });
+  assert.equal(r.status,503);
+  assert.deepEqual(atDispatch,{status:'uncertain',actual_micro:null,spent:0,reserved:1000});
+  assert.equal(f.sqlite.prepare('SELECT status FROM ai_requests').get().status,'uncertain');
+ }finally{f.sqlite.close();}
+});
 test('a short reply to two explicit questions marks its reference as ambiguous',async()=>{
  const f=fixture([['user','فروة الرأس جافة'],['assistant','متى بدأ الجفاف؟ وهل غيرت الشامبو؟']]);
  try{
