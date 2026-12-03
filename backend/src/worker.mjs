@@ -1,3 +1,4 @@
+import {previewStorageBuildState} from './preview-storage-build-state.mjs';
 import {withDirectChanges} from './d1-direct-changes.mjs';
 import {handleKnowledgeSync} from './knowledge-sync.mjs';
 import {handleCustomerErasure} from './customer-erasure.mjs';
@@ -40,6 +41,11 @@ export default {async fetch(request,env){
  const accountAuth=await handlePasswordAuth(request,env,url,staff);if(accountAuth)return accountAuth;
  const syncResponse=await handleKnowledgeSync(request,env,staff,url);if(syncResponse)return syncResponse;
  const budgetStatus=await handleBudgetStatus(request,env,staff,url);if(budgetStatus)return budgetStatus;
+ if(url.pathname==='/v1/runtime/storage-details'){
+ if(staff.role!=='manager')return json({error:'Forbidden'},403);
+ if(request.method!=='GET')return json({error:'Method not allowed'},405);
+ return json({imageBindingPresent:!!env.IMAGES,imageBindingMethods:{get:typeof env.IMAGES?.get==='function',put:typeof env.IMAGES?.put==='function',head:typeof env.IMAGES?.head==='function',delete:typeof env.IMAGES?.delete==='function'},buildInspection:previewStorageBuildState});
+ }
  if(url.pathname==='/v1/runtime/storage'&&request.method==='GET'){
  if(staff.role!=='manager')return json({error:'Forbidden'},403);
  let database=false,images=false;

@@ -11,9 +11,9 @@
 // https://openrouter.ai/docs/guides/routing/provider-selection
 // https://openrouter.ai/docs/api/api-reference/byok/list-byok-keys
 const CEILING=1000000, SCALE=10n**18n;
-const fail=code=>{throw new BudgetPreflightError(code);};
+const fail=(code,details)=>{throw new BudgetPreflightError(code,details);};
 export class BudgetPreflightError extends Error{
- constructor(code){super(code);this.name='BudgetPreflightError';this.code=code;}
+ constructor(code,details={}){super(code);this.name='BudgetPreflightError';this.code=code;this.providerStatus=Number.isInteger(details.status)&&details.status>=100&&details.status<=599?details.status:null;this.operation=['key_metadata','byok_configuration','model_endpoints'].includes(details.operation)?details.operation:null;}
 }
 const integer=(n,min=1,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 function decimal(value){
@@ -34,7 +34,7 @@ function priceCap(n){
 async function read(path,key,fetcher){
  try{
  const r=await fetcher('https://openrouter.ai/api/v1/'+path,{method:'GET',headers:{Authorization:'Bearer '+key},redirect:'error',signal:AbortSignal.timeout(10000)});
- if(!r.ok)fail('PROVIDER_METADATA_UNAVAILABLE');
+ if(!r.ok)fail('PROVIDER_METADATA_UNAVAILABLE',{status:r.status,operation:path==='key'?'key_metadata':path.startsWith('byok?')?'byok_configuration':'model_endpoints'});
  return await r.json();
  }catch(error){if(error instanceof BudgetPreflightError)throw error;fail('PROVIDER_METADATA_UNAVAILABLE');}
 }

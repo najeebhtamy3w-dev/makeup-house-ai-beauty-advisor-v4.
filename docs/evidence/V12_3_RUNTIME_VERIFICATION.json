@@ -1,0 +1,152 @@
+{
+  "environment": "Preview",
+  "phoneTested": false,
+  "paidAIRequests": 0,
+  "scope": "backend runtime authentication and read-only diagnostics; not final acceptance",
+  "owner": {
+    "state": "OWNER_LOGIN_PROVISIONED",
+    "checks": [
+      {
+        "check": "authentication_readiness",
+        "status": 200
+      },
+      {
+        "check": "owner_setup",
+        "status": 201
+      },
+      {
+        "check": "password_login",
+        "status": 200
+      },
+      {
+        "check": "revoke_initial_setup_session",
+        "status": 204
+      },
+      {
+        "check": "revoked_setup_session_denied",
+        "status": 401
+      },
+      {
+        "check": "session_rotation",
+        "status": 200
+      },
+      {
+        "check": "rotated_old_token_denied",
+        "status": 401
+      },
+      {
+        "check": "current_manager_session",
+        "status": 200
+      }
+    ],
+    "diagnostics": {
+      "/v1/runtime/ai": {
+        "httpStatus": 200,
+        "data": {
+          "checks": {
+            "provider": true,
+            "secret": true,
+            "model": true,
+            "budget": true,
+            "enabled": false
+          },
+          "configured": false,
+          "liveVerified": false
+        }
+      },
+      "/v1/runtime/storage": {
+        "httpStatus": 503,
+        "data": {
+          "database": true,
+          "images": false
+        }
+      },
+      "/v1/runtime/ai-budget": {
+        "httpStatus": 503,
+        "data": {
+          "local": {
+            "month": "2026-12",
+            "limitMicro": 1000000,
+            "spentMicro": 0,
+            "reservedMicro": 0,
+            "remainingMicro": 1000000
+          },
+          "providerLimitVerified": false,
+          "testBudgetEligible": false
+        }
+      },
+      "/v1/runtime/ai-request-budget": {
+        "httpStatus": 200,
+        "data": {
+          "status": "BLOCKED",
+          "paidCallAllowed": false,
+          "reason": "PROVIDER_METADATA_UNAVAILABLE",
+          "limitation": "Read-only diagnostics; this response does not authorize or execute paid inference."
+        }
+      }
+    }
+  },
+  "staff": {
+    "state": "VERIFIED",
+    "checks": [
+      {
+        "check": "manager_creates_employee",
+        "status": 201
+      },
+      {
+        "check": "manager_assigns_employee_credentials_with_step_up",
+        "status": 200
+      },
+      {
+        "check": "employee_password_login",
+        "status": 200
+      },
+      {
+        "check": "employee_budget_access_denied",
+        "status": 403
+      },
+      {
+        "check": "employee_customer_access_denied",
+        "status": 403
+      },
+      {
+        "check": "employee_verified_catalog_search",
+        "status": 200
+      },
+      {
+        "check": "manager_deactivates_test_employee",
+        "status": 204
+      },
+      {
+        "check": "deactivated_employee_session_denied",
+        "status": 401
+      },
+      {
+        "check": "deactivated_employee_password_denied",
+        "status": 401
+      }
+    ]
+  },
+  "syntheticProduct": {
+    "state": "D1_TRIGGER_AND_SYNC_RUNTIME_VERIFIED",
+    "checks": [
+      {
+        "check": "synthetic_draft_insert_with_scientific_trigger",
+        "status": 201
+      },
+      {
+        "check": "synthetic_draft_update_with_scientific_trigger",
+        "status": 200
+      },
+      {
+        "check": "synthetic_fixture_rejected_not_verified",
+        "status": 200
+      },
+      {
+        "check": "sync_invalidates_rejected_identity",
+        "status": 200,
+        "verified": true
+      }
+    ]
+  }
+}

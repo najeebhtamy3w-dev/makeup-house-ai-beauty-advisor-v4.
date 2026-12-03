@@ -39,3 +39,9 @@ CI للـ414e9b7: Backend47071601604PASS. Android47071601577تعثرقبلJavaب
 D1 meta.changes يعتمدsqlite3_total_changesبحسبتوثيقCloudflare، ولذلكأُضيفadapterيجلبSELECTchanges()بالمعاملةنفسهاولايفترضأنعدالـTriggersهوعدالصفوفالمباشرة. حدّثتSQLitefixtureلمحاكاةtotal_changesبدلتمويهالفرق، معحفظمسارترحيلاتlegacyالصريح. تكلفةذلكاستعلامقراءةإضافيلكلتعليمةفيbatch؛ لاشراءخدماتأوتغييرحدودمالية. AndroidCI47072705886PASSعلىf36f2f1وكذلكBackend/Workerschecks؛ لمينتجAPK/AAB.
 
 الخطوةالتالية: التحققمنCIوتطبيق0100فيPreviewثمتهيئةمالكآمنةإذاكانالمسارالأوللميُستهلك؛ قراءةميزانيةالمزودفقط، دونpaidcallsحتىثبوتحدودها. تظلشروطالقسم14ساريةولاادعاءلاختبارالهاتفأوجميع17اختصاصًا.
+
+## تحقق المصادقة والبيئة الحي
+
+ثبت تطبيق0100فيPreview(APPLIED_AND_VERIFIEDمعcheckpoint)، ونجحBackend/Workersللـ332b75b1. أُنشئحسابالمالكعبررمزتهيئتهالخاص، ونجحlogin/refresh/revocationحيًا؛ رمزالتأسيساستهلكولايعاداستخدامه. بياناتالدخولوالاستعادةسُلّمتفيملفخاصخارجGit؛ لاTokensأوكلماتمروربالتقارير. اختبرموظفاصطناعي ثم عُطّل: الوصولللعملاء/الميزانية403، والجلسةوالدخولبعدالتعطيل401. منتجQAاصطناعيأُنشئوحُدثمعTriggersثمرفض، ولميوثّقأويدخلالتوصيات؛ syncأعادinvalidatedللهوية، فجاءتأعدادالعملياتالمباشرةصحيحةحيًا. الأدلةالمنزوعةالأسرارفيdocs/evidence/V12_3_RUNTIME_VERIFICATION.json.
+
+عائقانحيّان: runtime/storage أعادdatabase=true/images=false؛ وOpenRoutermetadataغيرمتاحة(لاpaidcalls). أضيفتشخيصupstreamHTTPstatusمنقح، وفحصR2metadataقراءةفقطوقتBuild(لاcreate/delete/bind) لاستعادةbucketPreviewالموجوددونلمسProduction. الانحدارالمحلي500/500PASS. لااختبارهاتفعليولاAPK. التالي: قراءةالتشخيصالحيبعدCI، معالجةbinding/credentialحسبالدليل، واستكمالالأعمالالمستقلة.
