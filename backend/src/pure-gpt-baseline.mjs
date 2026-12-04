@@ -1,7 +1,7 @@
 import {authenticate} from './auth.mjs';
 // Isolated ablation path. No imports from advisor, routing, RAG, agent, science,
 // knowledge, research or persistent customer-memory modules. Never Production.
-import {testWindowAllowsInput,testWindowCurrent} from './provider-test-window.mjs';
+import {testWindowAllowsInput,testWindowCurrent,testWindowRecord} from './provider-test-window.mjs';
 import {guardedProviderTransport,lifetimeBudgetCondition} from './provider-dispatch.mjs';
 import {observeAdvisorSpend,settleAdvisorSpend} from './advisor-spend.mjs';
 import {redactContact} from './privacy.mjs';
@@ -29,7 +29,7 @@ export function baselineMessages(mode,question,rows=[]){
 }
 export async function handlePureBaseline(request,env,staff,fetcher){
  const input=await inputBody(request.clone());
- const command=typeof input?.question==='string'?input.question.trim().match(/^\/baseline (single|multi|integrated)$/):null;
+ const command=typeof input?.question==='string'?input.question.trim().match(/^\/baseline (single|multi|integrated|status)$/):null;
  const mode=modeOf(input?.consultationId);
  if(!command&&!mode)return null;
  if(env.PURE_GPT_BASELINE_ENABLED!=='true'||new URL(request.url).origin!==origin||env.OPENROUTER_MODEL!=='openai/gpt-4.1-mini')return json({error:'Baseline is available only in the approved Preview'},403);
@@ -38,18 +38,30 @@ export async function handlePureBaseline(request,env,staff,fetcher){
  if(input.customerId!=null||input.visionProposalId!==undefined||input.productIds!==undefined&&(!Array.isArray(input.productIds)||input.productIds.length))return json({error:'Baseline excludes customer profiles, products and images'},403);
  if(redactContact(input.question)!==input.question)return json({error:'Use synthetic text without contact details'},400);
  const scopedEnv={...env,AI_RUNTIME_ORIGIN:origin,AI_RUNTIME_TEST_SCOPE:true,AI_BASELINE_REQUEST:true};
- if(!testWindowCurrent(scopedEnv))return json({error:'AI test authorization expired or unavailable',code:'AI_TEST_AUTHORIZATION_UNAVAILABLE'},429);
- if(!await testWindowAllowsInput(scopedEnv,staff,{question:input.question}))return json({error:'Outside authorized test scope'},403);
+ // Nonbillable controls retain identity/scope checks, but never renew financial authority.
+ if(command){
+  if(!testWindowRecord.generalStaffIds?.includes(staff.id))return json({error:'Outside authorized test scope'},403);
+ }else{
+  if(!testWindowCurrent(scopedEnv))return json({error:'AI test authorization expired or unavailable',code:'AI_TEST_AUTHORIZATION_UNAVAILABLE'},429);
+  if(!await testWindowAllowsInput(scopedEnv,staff,{question:input.question}))return json({error:'Outside authorized test scope'},403);
+ }
  let session;
  if(input.consultationId!==undefined){
   session=await env.DB.prepare('SELECT id,customer_id,product_ids_json FROM consultations WHERE id=? AND staff_id=?').bind(input.consultationId,staff.id).first();
   if(!session||session.customer_id!==null||session.product_ids_json!=='[]')return json({error:'Baseline conversation not found'},404);
  }
  if(command){
-  const target=command[1],id=(target==='integrated'?'v23-':'pure-'+target+'-')+crypto.randomUUID();
+  const status=command[1]==='status',target=status?(modeOf(session?.id)??'integrated'):command[1];
+  const active=target==='integrated'?'INTEGRATED':'PURE_GPT_BASELINE / '+target.toUpperCase();
+  const route=target==='integrated'?'handleAdvisor':'handlePureBaseline';
+  const paidAuthorized=testWindowCurrent(scopedEnv);
+  const detail={control:true,mode:target,model:env.OPENROUTER_MODEL,route,costMicro:0,paidAuthorized,authorizationExpiresAt:testWindowRecord.expiresAt};
+  const description=`الوضع الفعلي: ${active}\nالنموذج المهيأ: ${env.OPENROUTER_MODEL}\nمسار الخادم: ${route}\nنافذة الاختبار: ${paidAuthorized?'سارية؛ تبقى فحوص الميزانية إلزامية':'منتهية أو غير متاحة؛ الإرسال المدفوع متوقف'}\nرسالة تحكم فقط — لا استدعاء GPT ولا تكلفة. بدء محادثة جديدة يعيد الوضع إلى INTEGRATED.`;
+  if(status&&session)return json(envelope(description,session.id,{baseline:detail}));
+  const id=(target==='integrated'?'v23-':'pure-'+target+'-')+crypto.randomUUID();
   await env.DB.prepare('INSERT INTO consultations(id,staff_id,product_ids_json) VALUES(?,?,?)').bind(id,staff.id,'[]').run();
   // Control acknowledgement, never presented as a GPT-generated answer.
-  return json(envelope(target==='integrated'?'تم الرجوع إلى المسار المتكامل في محادثة جديدة.':'PURE_GPT_BASELINE — '+(target==='single'?'SINGLE TURN':'MULTI TURN')+' مفعّل. أرسل سؤالًا اصطناعيًا؛ هذه رسالة تحكم دون استدعاء GPT.',id,{baseline:{control:true,mode:target,costMicro:0}}));
+  return json(envelope(description,id,{baseline:detail}));
  }
  if(!session)return json({error:'Baseline conversation not found'},404);
  let rows=[];

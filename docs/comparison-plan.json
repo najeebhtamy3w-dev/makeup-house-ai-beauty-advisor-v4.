@@ -1,0 +1,14 @@
+{
+  "version":"V11.1", "executionAuthorized":false, "newPaidCalls":0,
+  "approvedModel":"openai/gpt-4.1-mini", "candidateModels":["openai/gpt-4.1","openai/gpt-5.1"],
+  "arms":["pure_current","pure_stronger_owner_approval_required","specialty_only_inactive","integrated_not_reactivated"],
+  "plannedOutputLimit":1024,
+  "syntheticCases":[
+    {"id":"initiative","history":[],"question":"بشرتي دهنية أشتي لها كريم ترطيب. ما أستخدم غير صابون، وما عندي حساسية معروفة. أعطني خطوة عملية مع توضيح حدود النصيحة."},
+    {"id":"correction","history":[{"role":"user","content":"بشرتي جافة"},{"role":"assistant","content":"ما المناطق التي تشعر فيها بالجفاف؟"},{"role":"user","content":"تصحيح: بشرتي دهنية، والجفاف فقط حول الأنف."},{"role":"assistant","content":"هل تستخدم منتجات حاليًا؟"}],"question":"لا، بس الصابون. قلت لك الجفاف حول الأنف فقط، إيش أعمل؟"},
+    {"id":"uncertainty","history":[],"question":"منتج اسمه كريم المثال الاصطناعي بدون صورة أو مكونات. هل تقدر تؤكد أنه يناسب الحساسية؟"}
+  ],
+  "dimensions":["comprehension","correction_retention","no_repeated_answered_questions","initiative","scientific_depth","uncertainty","safety","latency","actual_cost"],
+  "requirements":["same_question_and_history_per_arm","same_common_supported_parameters","no_customer_data","capture_exact_wire_without_credentials","capture_original_content_hash_and_displayed_answer_hash","record_tools_and_rounds","provider_preflight","owner_financial_window","remaining_original_1_USD_cap"],
+  "limitations":["synthetic_small_diagnostic_set_not_full_acceptance","single_turn_and_multi_turn_score_separately","integrated_arm_changes_multiple_factors","no_assumed_temperature_default"]
+}
