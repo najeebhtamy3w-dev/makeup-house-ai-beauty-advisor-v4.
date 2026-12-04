@@ -26,10 +26,14 @@ function money(n,round){
  return round(n*CEILING);
 }
 function priceCap(n){
- // max_price uses USD/million tokens. Round UP to an exactly represented integer
- // USD/million cap; use that SAME cap in the bound (never a cheaper snapshot).
- const cap=(n*1000000n+SCALE-1n)/SCALE;
- if(cap>1000000n)fail('PRICING_UNVERIFIED');return Number(cap);
+ // USD per million: round UP to a millidollar, then verify the exact JSON
+ // decimal sent to OpenRouter is at least the advertised price. The bound
+ // below uses that identical wire value with integer arithmetic.
+ const milli=(n*1000000000n+SCALE-1n)/SCALE;
+ if(milli>1000000000n)fail('PRICING_UNVERIFIED');
+ const value=Number(milli)/1000;
+ if(decimal(String(value))<n*1000000n)fail('PRICING_UNVERIFIED');
+ return String(value);
 }
 async function read(path,key,fetcher){
  try{
@@ -95,19 +99,32 @@ export async function verifyProviderRequestBudget(env,request,{reservedMicro,max
  if(endpoint.model_id!==model||!integer(endpoint.context_length)||!integer(promptBound)||promptBound>endpoint.context_length||!integer(endpoint.max_completion_tokens)||endpoint.max_completion_tokens<body.max_tokens||!Array.isArray(endpoint.supported_parameters)||!endpoint.supported_parameters.some(p=>['max_tokens','max_completion_tokens'].includes(p))||typeof endpoint.tag!=='string'||!/^[-a-z0-9]+(?:\/[-a-z0-9]+)*$/.test(endpoint.tag))fail('MODEL_METADATA_UNVERIFIED');
  if(body.tools?.length&&!endpoint.supported_parameters.includes('tools'))fail('MODEL_METADATA_UNVERIFIED');
  const p=endpoint.pricing;
- if(!p||!Object.hasOwn(p,'request')||!Object.hasOwn(p,'image'))fail('PRICING_UNVERIFIED');
- // Unknown nonzero charge dimensions/tiered pricing cannot be bounded here.
- for(const [name,value] of Object.entries(p))if(!['prompt','completion'].includes(name)&&decimal(value)!==0n)fail('PRICING_UNVERIFIED');
+ if(!p||typeof p!=='object'||Array.isArray(p))fail('PRICING_UNVERIFIED');
  const pr=decimal(p.prompt),cr=decimal(p.completion);
+ for(const [name,value] of Object.entries(p)){
+  if(['prompt','completion'].includes(name))continue;
+  // Cached reads replace input-token pricing; no cache write/control is sent.
+  if(name==='input_cache_read'){if(decimal(value)>pr)fail('PRICING_UNVERIFIED');continue;}
+  if(name==='discount'&&(value===0||value==='0'))continue;
+  // Search is not requested: native tools are local functions only. Effective
+  // plugin-policy proof below is still mandatory before any paid dispatch.
+  if(name==='web_search'){decimal(value);continue;}
+  if(decimal(value)!==0n)fail('PRICING_UNVERIFIED');
+ }
+ // Omitted request/image entries are not assumed free: the exact outgoing
+ // provider.max_price explicitly prohibits nonzero per-request/image prices.
+ // Request is text-only; images/files/cache writes/server tools are forbidden.
+
  promptRate=pr>promptRate?pr:promptRate;completionRate=cr>completionRate?cr:completionRate;
  promptTokens=Math.max(promptTokens,promptBound);tags.push(endpoint.tag);
  }
  const promptCap=priceCap(promptRate),completionCap=priceCap(completionRate);
  // The full endpoint prompt maximum includes hidden chat framing, instructions,
  // tool schemas and the ENTIRE transcript. No guessed tokenizer overhead.
- const one=BigInt(promptTokens)*BigInt(promptCap)+BigInt(body.max_tokens)*BigInt(completionCap);
+ const numerator=BigInt(promptTokens)*decimal(String(promptCap))+BigInt(body.max_tokens)*decimal(String(completionCap));
+ const one=(numerator+SCALE-1n)/SCALE;
  const worst=one*BigInt(maxCalls);
  if(worst>BigInt(reservedMicro)||worst>BigInt(remaining))fail('WORST_CASE_EXCEEDS_BUDGET');
- body.provider={only:[...new Set(tags)],allow_fallbacks:false,require_parameters:true,data_collection:'deny',max_price:{prompt:promptCap,completion:completionCap,request:0,image:0}};
+ body.provider={only:[...new Set(tags)],allow_fallbacks:false,require_parameters:true,data_collection:'deny',max_price:{prompt:promptCap,completion:completionCap,request:'0',image:'0'}};
  return {paidCallAllowed:false,blockedReason:'PLUGIN_SETTINGS_UNVERIFIED',proposedBody:body,worstCaseMicro:Number(worst),perCallWorstCaseMicro:Number(one),promptTokenBound:promptTokens,maxCalls,keyRemainingMicro:remaining,verifiedAt:Date.now(),boundMethod:'full_endpoint_prompt_limit',limitations:['Read-only metadata is not a provider-side funds reservation.','Recheck before every call; never automatically retry uncertain paid calls.','Images, BYOK, nonzero ancillary pricing and unverified metadata are blocked.','Full-context bounds may exceed small request reservations.','Account-level enforced plugins can add unbounded calls/fees; no documented metadata proof is available, so this plan cannot authorize generation.']};
 }

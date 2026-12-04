@@ -1,0 +1,198 @@
+{
+  "source": "https://openrouter.ai/openapi.json",
+  "sourceSha256": "ca1e1908b649729fa2797f804ee34900f38cc07de5b5d53d2cc42c1b67907725",
+  "modelSource": "https://openrouter.ai/api/v1/models/openai/gpt-4.1-mini/endpoints",
+  "modelSnapshot": {
+    "data": {
+      "id": "openai/gpt-4.1-mini",
+      "name": "OpenAI: GPT-4.1 Mini",
+      "created": 1744651381,
+      "description": "GPT-4.1 Mini is a mid-sized model delivering performance competitive with GPT-4o at substantially lower latency and cost. It retains a 1 million token context window and scores 45.1% on hard...",
+      "architecture": {
+        "tokenizer": "GPT",
+        "instruct_type": null,
+        "modality": "text+image+file->text",
+        "input_modalities": [
+          "image",
+          "text",
+          "file"
+        ],
+        "output_modalities": [
+          "text"
+        ]
+      },
+      "endpoints": [
+        {
+          "name": "Azure | openai/gpt-4.1-mini-2025-04-14",
+          "model_id": "openai/gpt-4.1-mini",
+          "model_name": "OpenAI: GPT-4.1 Mini",
+          "context_length": 1047576,
+          "pricing": {
+            "prompt": "0.0000004",
+            "completion": "0.0000016",
+            "input_cache_read": "0.0000001",
+            "discount": 0
+          },
+          "provider_name": "Azure",
+          "tag": "azure",
+          "service_tier": null,
+          "quantization": "unknown",
+          "max_completion_tokens": 942818,
+          "max_prompt_tokens": null,
+          "supported_parameters": [
+            "temperature",
+            "top_p",
+            "max_completion_tokens",
+            "tools",
+            "tool_choice",
+            "structured_outputs",
+            "response_format",
+            "seed"
+          ],
+          "supports_tool_choice": {
+            "none": true,
+            "auto": true,
+            "required": true,
+            "function": true
+          },
+          "status": 0,
+          "uptime_last_30m": 100,
+          "uptime_last_5m": 100,
+          "uptime_last_1d": 100,
+          "supports_implicit_caching": true,
+          "native_tools": {},
+          "supports_voice_cloning": false,
+          "supports_multiple_audio_references": false,
+          "supports_image_reference": false,
+          "supports_diarization": false,
+          "latency_last_30m": null,
+          "throughput_last_30m": null
+        },
+        {
+          "name": "OpenAI | openai/gpt-4.1-mini-2025-04-14",
+          "model_id": "openai/gpt-4.1-mini",
+          "model_name": "OpenAI: GPT-4.1 Mini",
+          "context_length": 1047576,
+          "pricing": {
+            "prompt": "0.0000004",
+            "completion": "0.0000016",
+            "web_search": "0.01",
+            "input_cache_read": "0.0000001",
+            "discount": 0
+          },
+          "provider_name": "OpenAI",
+          "tag": "openai",
+          "service_tier": null,
+          "quantization": "unknown",
+          "max_completion_tokens": 32768,
+          "max_prompt_tokens": null,
+          "supported_parameters": [
+            "seed",
+            "max_tokens",
+            "response_format",
+            "structured_outputs",
+            "tools",
+            "tool_choice",
+            "temperature",
+            "top_p"
+          ],
+          "supports_tool_choice": {
+            "none": true,
+            "auto": true,
+            "required": true,
+            "function": true
+          },
+          "status": 0,
+          "uptime_last_30m": 100,
+          "uptime_last_5m": 100,
+          "uptime_last_1d": 100,
+          "supports_implicit_caching": true,
+          "native_tools": {
+            "openrouter:web_search": {
+              "type": "web_search"
+            }
+          },
+          "supports_voice_cloning": false,
+          "supports_multiple_audio_references": false,
+          "supports_image_reference": false,
+          "supports_diarization": false,
+          "latency_last_30m": null,
+          "throughput_last_30m": null
+        }
+      ]
+    }
+  },
+  "maxPriceSchema": {
+    "description": "The object specifying the maximum price you want to pay for this request. USD price per million tokens, for prompt and completion.",
+    "properties": {
+      "audio": {
+        "description": "Maximum price in USD per audio unit",
+        "type": "string"
+      },
+      "completion": {
+        "description": "Maximum price in USD per million completion tokens",
+        "type": "string"
+      },
+      "image": {
+        "description": "Maximum price in USD per image",
+        "type": "string"
+      },
+      "prompt": {
+        "description": "Maximum price in USD per million prompt tokens",
+        "type": "string"
+      },
+      "request": {
+        "description": "Maximum price in USD per request",
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
+  "workspaceSchemaFields": [
+    "created_at",
+    "created_by",
+    "default_guardrail_id",
+    "default_image_model",
+    "default_provider_sort",
+    "default_text_model",
+    "description",
+    "disabled_server_tools",
+    "id",
+    "include_byok_in_budgets",
+    "io_logging_api_key_ids",
+    "io_logging_sampling_rate",
+    "is_data_discount_logging_enabled",
+    "is_observability_broadcast_enabled",
+    "is_observability_io_logging_enabled",
+    "name",
+    "slug",
+    "updated_at"
+  ],
+  "organizationSettingsFields": [
+    "id",
+    "is_filtered_model_catalog_enabled"
+  ],
+  "documentedSettingsOrPluginPaths": [
+    "/organization/settings"
+  ],
+  "pricingResolution": {
+    "promptPriceCapUSDPerMillion": "0.4",
+    "completionPriceCapUSDPerMillion": "1.6",
+    "requestPriceCapUSD": "0",
+    "imagePriceCapUSD": "0",
+    "promptTokenBound": 1047576,
+    "maxOutputTokens": 512,
+    "perCallWorstCaseMicroUSD": 419850,
+    "twoCallWorstCaseMicroUSD": 839700,
+    "localReservationMicroUSD": 900000,
+    "lifetimeBudgetMicroUSD": 1000000,
+    "cachedReads": "Known cached input price must not exceed prompt price; unknown/cache-write/tiered fees remain blocked."
+  },
+  "requiredUnverifiedCondition": "Effective paid-plugin defaults and prevent-overrides state must rule out automatic extra calls/fees for the dedicated key/workspace at dispatch.",
+  "apiContractGap": "The retrieved public OpenAPI exposes workspace and organization settings, but neither schemas nor documented paths expose effective plugin defaults or prevent-overrides settings. disabled_server_tools does not establish disabled forced plugins.",
+  "neededAction": "Obtain a provider-supported effective-plugin configuration contract, or an explicitly approved verification design using trusted administrator evidence with enforceable freshness/scope. Do not replace the condition with an owner boolean, ignore it, or execute a billable probe.",
+  "paidCalls": 0,
+  "expenseUSD": 0,
+  "AIEnabled": false,
+  "imagesAndEmbeddings": "Deferred; guard rejects their paid routes."
+}

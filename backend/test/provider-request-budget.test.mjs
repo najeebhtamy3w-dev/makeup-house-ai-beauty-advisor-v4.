@@ -23,21 +23,21 @@ const rejects=(fn,code)=>assert.rejects(fn,e=>e instanceof BudgetPreflightError&
 test('reads only exact authenticated metadata paths, full-context cost and transport ceilings; does not authorize paid generation',async()=>{
  const {result:r,calls}=await run();
  assert.deepEqual(calls.map(c=>c.url),['https://openrouter.ai/api/v1/key','https://openrouter.ai/api/v1/byok?workspace_id=test-workspace&limit=1','https://openrouter.ai/api/v1/models/openai/gpt-4.1-mini/endpoints']);
- // Price cap rounds 0.4 USD/M up to 1; completion 1.6 up to 2.
- assert.equal(r.promptTokenBound,8192);assert.equal(r.perCallWorstCaseMicro,9216);assert.equal(r.worstCaseMicro,18432);
+ // Exact outgoing price ceilings also determine the integer preflight bound.
+ assert.equal(r.promptTokenBound,8192);assert.equal(r.perCallWorstCaseMicro,4096);assert.equal(r.worstCaseMicro,8192);
  assert.equal(r.paidCallAllowed,false);assert.equal(r.blockedReason,'PLUGIN_SETTINGS_UNVERIFIED');assert.equal(r.body,undefined);
- assert.deepEqual(r.proposedBody.provider,{only:['openai'],allow_fallbacks:false,require_parameters:true,data_collection:'deny',max_price:{prompt:1,completion:2,request:0,image:0}});
+ assert.deepEqual(r.proposedBody.provider,{only:['openai'],allow_fallbacks:false,require_parameters:true,data_collection:'deny',max_price:{prompt:'0.4',completion:'1.6',request:'0',image:'0'}});
  assert.equal(r.proposedBody.n,1);assert.equal(r.proposedBody.max_tokens,512);assert.equal(r.proposedBody.stream,false);
  assert.ok(!JSON.stringify(r).includes('runtime-test-secret'));assert.ok(!JSON.stringify(r).includes('test-workspace'));
 });
 test('uses highest context and rates across endpoint variants, never cheapest catalog price',async()=>{
  const f=fixture();const expensive={...f.endpoint,tag:'openai/variant',max_prompt_tokens:9000,pricing:{prompt:'0.0000031',completion:'0.00000401',request:'0',image:'0'}};
  const {result}=await run({model:{endpoints:[f.endpoint,expensive]}});
- assert.equal(result.worstCaseMicro,2*(9000*4+512*5));
+ assert.equal(result.worstCaseMicro,59908);
  assert.deepEqual(result.proposedBody.provider.only,['openai','openai/variant']);
 });
 test('blocks entire multi-call plan before generation if reservation or provider remaining is insufficient',async()=>{
- await rejects(()=>run({}, {reservedMicro:18431}),'WORST_CASE_EXCEEDS_BUDGET');
+ await rejects(()=>run({}, {reservedMicro:8191}),'WORST_CASE_EXCEEDS_BUDGET');
  await rejects(()=>run({key:{limit_remaining:0.001,usage:0.999}}),'WORST_CASE_EXCEEDS_BUDGET');
  await rejects(()=>run({endpoint:{context_length:1000000,max_prompt_tokens:1000000}}),'WORST_CASE_EXCEEDS_BUDGET');
 });
@@ -55,7 +55,7 @@ test('images, embedded image transcripts and server tools cannot pass text-only 
  await rejects(()=>run({}, {},{...request,plugins:[]}),'REQUEST_UNSUPPORTED');
 });
 test('refuses missing/unknown/nonzero ancillary or malformed pricing without rounding down',async()=>{
- for(const pricing of [{prompt:'0.1',completion:'0.1'}, {prompt:'0',completion:'0',request:'0.01',image:'0'},{prompt:'1e-8',completion:'0',request:'0',image:'0'},{prompt:'0',completion:'0',request:'0',image:'0',reasoning:'0.01'},{prompt:0,completion:'0',request:'0',image:'0'}])await rejects(()=>run({endpoint:{pricing}}),'PRICING_UNVERIFIED');
+ for(const pricing of [{prompt:'0',completion:'0',request:'0.01',image:'0'},{prompt:'1e-8',completion:'0',request:'0',image:'0'},{prompt:'0',completion:'0',request:'0',image:'0',reasoning:'0.01'},{prompt:0,completion:'0',request:'0',image:'0'}])await rejects(()=>run({endpoint:{pricing}}),'PRICING_UNVERIFIED');
 });
 test('refuses wrong model, missing limits, unsupported output/tool bounds and model aliases',async()=>{
  await rejects(()=>run({model:{id:'another/model'}}),'MODEL_METADATA_UNVERIFIED');
@@ -64,7 +64,7 @@ test('refuses wrong model, missing limits, unsupported output/tool bounds and mo
 });
 test('bounds cover all tool schema and tool transcript, not merely user text',async()=>{
  const req={...request,tools:[{type:'function',function:{name:'lookup',parameters:{type:'object',properties:{}}}}],toolMessages:[{role:'assistant',content:null,tool_calls:[{id:'one',type:'function',function:{name:'lookup',arguments:'{}'}}]},{role:'tool',tool_call_id:'one',content:'x'.repeat(10000)}]};
- const {result}=await run({}, {},req);assert.equal(result.worstCaseMicro,18432);assert.equal(result.proposedBody.messages.length,4);
+ const {result}=await run({}, {},req);assert.equal(result.worstCaseMicro,8192);assert.equal(result.proposedBody.messages.length,4);
  await rejects(()=>run({endpoint:{supported_parameters:['max_tokens']}},{},req),'MODEL_METADATA_UNVERIFIED');
 });
 test('rejects unbounded call counts and local reservations before metadata; no true flag bypass',async()=>{
@@ -86,10 +86,10 @@ test('actual generation transport checks the wire request and blocks every unver
  const {guardedProviderTransport}=await import('../src/provider-dispatch.mjs');
  const {generateRouter}=await import('../src/openrouter.mjs');
  const f=fixture();
- const transport=guardedProviderTransport(env,{cap:9216,authorize:async()=>true,fetcher:f.fetcher});
+ const transport=guardedProviderTransport(env,{cap:4096,authorize:async()=>true,fetcher:f.fetcher});
  await assert.rejects(generateRouter(env,request,transport),/PLUGIN_SETTINGS_UNVERIFIED/);
  assert.equal(f.calls.length,3);
- const tooSmall=guardedProviderTransport(env,{cap:9215,authorize:async()=>true,fetcher:f.fetcher});
+ const tooSmall=guardedProviderTransport(env,{cap:4095,authorize:async()=>true,fetcher:f.fetcher});
  await assert.rejects(generateRouter(env,request,tooSmall),/WORST_CASE_EXCEEDS_BUDGET/);
  assert.equal(f.calls.length,6);
  await assert.rejects(generateRouter(env,{...request,imageInputs:['data:image/png;base64,YQ==']},transport),/IMAGE_PRICING_UNVERIFIED/);
@@ -156,10 +156,24 @@ test('ordinary inference key cannot masquerade as management credential',async()
 test('nullable prompt ceiling uses the entire context and recognizes advertised completion-limit spelling',async()=>{
  const {result}=await run({endpoint:{max_prompt_tokens:null,supported_parameters:['max_completion_tokens','tools']}});
  assert.equal(result.promptTokenBound,10000);
- assert.equal(result.perCallWorstCaseMicro,11024);
- assert.equal(result.worstCaseMicro,22048);
+ assert.equal(result.perCallWorstCaseMicro,4820);
+ assert.equal(result.worstCaseMicro,9640);
  assert.equal(result.paidCallAllowed,false);
 });
-test('actual text metadata shape still cannot bypass missing ancillary-price proof',async()=>{
- await rejects(()=>run({endpoint:{context_length:1047576,max_prompt_tokens:null,max_completion_tokens:942818,supported_parameters:['max_completion_tokens','tools'],pricing:{prompt:'0.0000004',completion:'0.0000016',input_cache_read:'0.0000001',discount:0}}}),'PRICING_UNVERIFIED');
+test('actual text metadata shape remains blocked if its full-context reserve is insufficient',async()=>{
+ await rejects(()=>run({endpoint:{context_length:1047576,max_prompt_tokens:null,max_completion_tokens:942818,supported_parameters:['max_completion_tokens','tools'],pricing:{prompt:'0.0000004',completion:'0.0000016',input_cache_read:'0.0000001',discount:0}}}),'WORST_CASE_EXCEEDS_BUDGET');
+});
+
+test('current text-only pricing yields a bounded plan, still blocked on effective plugin settings',async()=>{
+ const {result}=await run({endpoint:{context_length:1047576,max_prompt_tokens:null,max_completion_tokens:942818,supported_parameters:['max_completion_tokens','tools'],pricing:{prompt:'0.0000004',completion:'0.0000016',input_cache_read:'0.0000001',discount:0}}},{reservedMicro:900000});
+ assert.equal(result.perCallWorstCaseMicro,419850);assert.equal(result.worstCaseMicro,839700);
+ assert.equal(result.proposedBody.provider.max_price.request,'0');assert.equal(result.proposedBody.provider.max_price.image,'0');
+ assert.equal(result.paidCallAllowed,false);assert.equal(result.blockedReason,'PLUGIN_SETTINGS_UNVERIFIED');
+});
+test('fractional wire caps round up and reject unknown fees and cache premiums',async()=>{
+ const {result}=await run({endpoint:{pricing:{prompt:'0.000000400000000001',completion:'0.0000016'}}});
+ assert.equal(result.proposedBody.provider.max_price.prompt,'0.401');
+ for(const extra of [{input_cache_read:'0.0000005'},{input_cache_write:'0.001'},{unknown_fee:'0.001'},{overrides:[{prompt:'1'}]}]){
+  await rejects(()=>run({endpoint:{pricing:{prompt:'0.0000004',completion:'0.0000016',...extra}}}),'PRICING_UNVERIFIED');
+ }
 });

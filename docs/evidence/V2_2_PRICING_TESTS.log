@@ -1,0 +1,39 @@
+✔ budget metadata is manager only (3.695733ms)
+✔ reports local reservations and bounded provider cap without secrets (2.731013ms)
+✔ unlimited or missing provider limit fails closed (3.257685ms)
+✔ recurring or larger cap cannot authorize one dollar test allowance (1.577254ms)
+✔ invalid local or absent provider budget blocks verification (0.63664ms)
+✔ missing reset and BYOK policy cannot authorize a live test (0.938551ms)
+✔ reads only exact authenticated metadata paths, full-context cost and transport ceilings; does not authorize paid generation (7.172904ms)
+✔ uses highest context and rates across endpoint variants, never cheapest catalog price (1.692941ms)
+✔ blocks entire multi-call plan before generation if reservation or provider remaining is insufficient (4.108443ms)
+✔ rejects unverified, recurring, excessive or inconsistent provider budgets (3.159496ms)
+✔ blocks unknown workspace, any BYOK and incomplete inventory; no zero-usage bypass (1.729426ms)
+✔ images, embedded image transcripts and server tools cannot pass text-only bounds (0.804486ms)
+✔ refuses missing/unknown/nonzero ancillary or malformed pricing without rounding down (2.646143ms)
+✔ refuses wrong model, missing limits, unsupported output/tool bounds and model aliases (4.491586ms)
+✔ bounds cover all tool schema and tool transcript, not merely user text (1.120247ms)
+✔ rejects unbounded call counts and local reservations before metadata; no true flag bypass (0.486842ms)
+✔ upstream HTTP/network failures are sanitized; no paid retry or raw upstream body (0.717534ms)
+✔ copies the exact request before asynchronous metadata reads (0.376684ms)
+✔ manager request-budget inspection is wired, read-only and sanitized when blocked (2.374449ms)
+✔ provider metadata HTTP status is diagnostic-only and never echoes error bodies or secrets (0.39375ms)
+✔ actual generation transport checks the wire request and blocks every unverified paid route (2.442533ms)
+✔ outstanding reservations from a previous month constrain concurrent lifetime admission (8.37084ms)
+✔ malformed runtime credential is identified without network dispatch or secret disclosure (0.28219ms)
+✔ non-JSON successful provider response is diagnosed without copying its body (0.353469ms)
+✔ transport diagnostics expose bounded categories only, never provider messages (0.391737ms)
+✔ server-only management read credential is restricted to identity and BYOK GET metadata (0.684804ms)
+✔ ordinary inference key cannot masquerade as management credential (0.427822ms)
+✔ nullable prompt ceiling uses the entire context and recognizes advertised completion-limit spelling (0.47274ms)
+✔ actual text metadata shape remains blocked if its full-context reserve is insufficient (0.318245ms)
+✔ current text-only pricing yields a bounded plan, still blocked on effective plugin settings (0.277322ms)
+✔ fractional wire caps round up and reject unknown fees and cache premiums (2.697001ms)
+ℹ tests 31
+ℹ suites 0
+ℹ pass 31
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 176.114892
