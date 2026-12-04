@@ -1,3 +1,4 @@
+import {financialErrorCode,reservationBlock,windowBlock} from './advisor-budget-diagnostics.mjs';
 import {testWindowAllowsInput,testWindowCurrent,testWindowRecord,sha256,scopedTestFailureCode} from './provider-test-window.mjs';
 import {guardedProviderTransport,lifetimeBudgetCondition,ProviderDispatchBlocked} from './provider-dispatch.mjs';
 import {assessCosmeticContext} from './cosmetic-context-assessment.mjs';
@@ -40,7 +41,7 @@ export async function handleAdvisor(request,env,staff,fetcher){
  let input;try{input=JSON.parse(raw)}catch{return json({error:'Invalid JSON'},400)}
  if(!input||typeof input!=='object'||Array.isArray(input))return json({error:'Invalid input'},400);
  const scopedTest=!!env.AI_TEST_WINDOW_ID;
- if(scopedTest&&!testWindowCurrent(env))return json({error:'AI test authorization expired or unavailable',code:'AI_TEST_AUTHORIZATION_UNAVAILABLE'},429);
+ if(scopedTest&&!testWindowCurrent(env))return json({error:'AI test authorization expired or unavailable',code:windowBlock(env)??'AI_TEST_AUTHORIZATION_UNAVAILABLE',expiresAt:testWindowRecord.expiresAt},429);
  if(scopedTest&&!await testWindowAllowsInput(env,staff,input))return json({error:'Outside authorized test scope',code:'AI_TEST_SCOPE_DENIED'},403);
  if(scopedTest)env={...env,AI_RUNTIME_TEST_SCOPE:true};
  if(typeof input.question!=='string'||!input.question.trim()||input.question.length>2000)return json({error:'Invalid question'},400);
@@ -118,7 +119,7 @@ export async function handleAdvisor(request,env,staff,fetcher){
  env.DB.prepare(`INSERT INTO ai_requests(id,staff_id,month,reserved_micro,status) SELECT ?,?,?,?,'uncertain' FROM ai_budget WHERE month=? AND spent+reserved+?<=limit_micro AND ${lifetimeBudgetCondition}`).bind(id,staff.id,month,cap,month,cap,cap),
  env.DB.prepare("UPDATE ai_budget SET reserved=reserved+? WHERE month=? AND EXISTS(SELECT 1 FROM ai_requests WHERE id=? AND status='uncertain')").bind(cap,month,id)
  ]);
- if(result[0].meta.changes!==1||result[1].meta.changes!==1)return json({error:'AI budget unavailable'},429);
+ if(result[0].meta.changes!==1||result[1].meta.changes!==1)return json({error:'AI budget unavailable',...(scopedTest?{code:await reservationBlock(env.DB,month,cap),requiredMicro:cap}:{})},429);
  const authorize=async()=>{if(!await photoAuthorized())return false;if(customerId===null)return scienceAuthorized();const latest=await customerContext(env.DB,staff,customerId);return !latest.error&&JSON.stringify(latest.profile)===JSON.stringify(customer.profile)&&await memoryAuthorized()&&await cloudAuthorized()&&await scienceAuthorized();};
  const testReceipts=[];
  const meter=observeAdvisorSpend(fetcher??guardedProviderTransport(env,{cap,authorize,onReceipt:scopedTest?r=>testReceipts.push(r):undefined})),transport=meter.transport,reservation={id,month,cap};
@@ -130,7 +131,7 @@ export async function handleAdvisor(request,env,staff,fetcher){
  if(customerId!==null){
  const latest=await customerContext(env.DB,staff,customerId);
  if(latest.error||JSON.stringify(latest.profile)!==JSON.stringify(customer.profile)||!await memoryAuthorized()||!await cloudAuthorized()){
- if(!await releaseUnused())return json({error:'Settlement verification required'},503);
+ if(!await releaseUnused())return json({error:'Settlement verification required',...(scopedTest?{code:'SETTLEMENT_VERIFICATION_REQUIRED'}:{})},503);
  return json({error:'Customer consent or context changed'},latest.error??409);
  }
  }
@@ -180,7 +181,7 @@ export async function handleAdvisor(request,env,staff,fetcher){
  const generationCost=agentEnabled?output.actualMicro:typeof cost==='number'&&Number.isFinite(cost)&&cost>=0?Math.ceil(cost*1000000):null;
  const actual=Number.isSafeInteger(generationCost)&&generationCost>=0?generationCost+embeddingCost:null;
  if(!Number.isSafeInteger(actual)||actual<0||actual!==meter.knownWithin(cap))return json({error:'AI cost verification required'},503);
- if(!await settle(actual))return json({error:'Settlement verification required'},503);
+ if(!await settle(actual))return json({error:'Settlement verification required',...(scopedTest?{code:'SETTLEMENT_VERIFICATION_REQUIRED'}:{})},503);
  if(!await authorize())return json({error:'Customer consent or context changed',requestId:id},409);
  const {text:answerText,draft}=unfoldAdvisorDraft(output.text);
  const parsed=validateScientificOutput(answerText,products,evidence);
@@ -209,12 +210,13 @@ export async function handleAdvisor(request,env,staff,fetcher){
  if(!await authorize())return json({error:'Customer consent or context changed',requestId:id},409);
  return json({...(scopedTest?{testEvidence:{windowId:testWindowRecord.id,receipts:testReceipts,actualMicro:actual,scientificReviewApplied:true}}:{}),answer:validated.answer,kind:validated.kind,claims:validated.claims,limitations:validated.limitations,requestId:id,consultationId,evidence,conflicts,ingredients,availability:output.availability??[],productIds:products.map(p=>p.id),...(routinePreview?{routinePreview}:{})});
  }catch(error){
+ const code=scopedTest?(financialErrorCode(error)??(!meter.attempted&&error?.message==='TEST_WINDOW_CLOSED'?windowBlock(env):null)):null;
  if(!settled){
  const known=meter.knownWithin(cap);
- if(known===null)return json({error:'AI request unavailable',...(scopedTest?{testEvidence:{windowId:testWindowRecord.id,receipts:testReceipts,actualMicro:meter.knownWithin(cap),failureCode:scopedTestFailureCode(error)}}:{})},503);
- if(!await settle(known))return json({error:'Settlement verification required'},503);
- else if(!meter.attempted)return json({error:'AI request blocked before provider dispatch'},409);
+ if(known===null)return json({error:'AI request unavailable',...(code?{code}:{}),...(scopedTest?{testEvidence:{windowId:testWindowRecord.id,receipts:testReceipts,actualMicro:meter.knownWithin(cap),failureCode:scopedTestFailureCode(error)}}:{})},503);
+ if(!await settle(known))return json({error:'Settlement verification required',...(scopedTest?{code:'SETTLEMENT_VERIFICATION_REQUIRED'}:{})},503);
+ else if(!meter.attempted)return json({error:'AI request blocked before provider dispatch',...(code?{code}:{})},409);
  }
- return json({error:'AI request unavailable',...(scopedTest?{testEvidence:{windowId:testWindowRecord.id,receipts:testReceipts,actualMicro:meter.knownWithin(cap),failureCode:scopedTestFailureCode(error)}}:{})},503);
+ return json({error:'AI request unavailable',...(code?{code}:{}),...(scopedTest?{testEvidence:{windowId:testWindowRecord.id,receipts:testReceipts,actualMicro:meter.knownWithin(cap),failureCode:scopedTestFailureCode(error)}}:{})},503);
  }
 }

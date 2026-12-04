@@ -1,9 +1,9 @@
 export const providerTestWindow={
   "id": "general-20261204-1144",
-  "authority": "OWNER_V2.3",
+  "authority": "OWNER_V3.5",
   "enabled": true,
-  "observedAt": "2026-12-04T11:44:15Z",
-  "expiresAt": "2026-12-04T12:44:15Z",
+  "observedAt": "2026-12-04T13:42:41Z",
+  "expiresAt": "2026-12-05T13:42:41Z",
   "origin": "https://integration-unified-v4-remedi-makeup-house-ai-beauty-advisor-v4.najeeb-htamy3w.workers.dev",
   "model": "openai/gpt-4.1-mini",
   "keyHash": "f547fb2f9b743c9fc7fc6da65accced262d45af8fd33adbc0b49dcb0497bbee1",
@@ -152,5 +152,7 @@ export const providerTestWindow={
   "workspaceId": "9aa3f867-e81d-5af3-b13e-9f6b1c347607",
   "generalStaffIds": [
     "dev33-d721309a-b9e6-48f3-95de-b1a06a339c34"
-  ]
+  ],
+  "baselineOnly": true,
+  "approvalEvidence": "Owner V3.5: 24-hour pure-text test within original nonreset USD1; current key balance read 2026-12-04; same-day owner plugin observations retained; four plugins disabled in actual requests."
 };

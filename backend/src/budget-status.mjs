@@ -1,8 +1,28 @@
+import {advisorBudgetSnapshot,ceilingMicro,localBudgetReason,windowBlock} from './advisor-budget-diagnostics.mjs';
+import {sha256,testWindowRecord} from './provider-test-window.mjs';
 import {verifyProviderRequestBudget,BudgetPreflightError} from './provider-request-budget.mjs';
 const ceiling=1000000; // Existing owner authorization: USD 1 for real acceptance testing.
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 const money=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&Number.isSafeInteger(Math.ceil(x*1000000));
 export async function handleBudgetStatus(request,env,staff,url,fetcher=fetch){
+ if(url.pathname==='/v1/runtime/ai-financial-diagnostics'){
+  if(staff.role!=='manager'||env.AI_RUNTIME_ORIGIN!==testWindowRecord.origin||env.AI_TEST_WINDOW_ID!==testWindowRecord.id)return json({error:'Forbidden'},403);
+  if(request.method!=='GET')return json({error:'Method not allowed'},405);
+  const month=new Date().toISOString().slice(0,7);
+  const row=await advisorBudgetSnapshot(env.DB,month);
+  const recent=(await env.DB.prepare("SELECT created_at,status,reserved_micro,actual_micro FROM ai_requests WHERE staff_id=? ORDER BY created_at DESC,rowid DESC LIMIT 10").bind(staff.id).all()).results;
+  const snapshot=await handleBudgetStatus(request,env,staff,new URL('/v1/runtime/ai-budget',url),fetcher).then(r=>r.json()).catch(()=>({}));
+  const spent=row?.spentLife??null,held=row?.heldLife??null;
+  const provider=snapshot.providerLimitVerified?snapshot.provider:null;
+  const approvedKeyMatched=provider!==null&&typeof env.OPENROUTER_API_KEY==='string'&&await sha256(env.OPENROUTER_API_KEY)===testWindowRecord.keyHash;
+  const monthly=row&&['limit_micro','spent','reserved'].every(k=>Number.isSafeInteger(row[k])&&row[k]>=0)
+   ?{month,limitMicro:row.limit_micro,spentMicro:row.spent,reservedMicro:row.reserved,remainingMicro:row.limit_micro-row.spent-row.reserved}:null;
+  return json({checkedAt:new Date().toISOString(),window:{reason:windowBlock(env),expiresAt:testWindowRecord.expiresAt},
+   lifetime:{limitMicro:ceilingMicro,spentMicro:spent,reservedMicro:held,remainingMicro:spent===null||held===null?null:Math.max(0,ceilingMicro-spent-held),uncertainCount:row?.uncertainCount??null},
+   monthly,provider,approvedKeyMatched,providerUsageMinusLocalMicro:approvedKeyMatched&&spent!==null?provider.usageMicro-spent:null,
+   integratedLocalAdmission:localBudgetReason(row,Number(env.AI_REQUEST_RESERVE_MICRO)),recent,
+   limitation:'Provider key and local ledger are sampled separately. A difference does not prove a duplicate charge or authorize releasing any hold.'});
+ }
  if(url.pathname==='/v1/runtime/ai-request-budget'){
  if(staff.role!=='manager')return json({error:'Forbidden'},403);
  if(request.method!=='GET')return json({error:'Method not allowed'},405);

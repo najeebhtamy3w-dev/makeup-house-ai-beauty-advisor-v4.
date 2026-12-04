@@ -20,7 +20,9 @@ final class AdvisorApi {
  }
  static final class ApiException extends IOException {
   final int status;
-  ApiException(int status){super("HTTP "+status);this.status=status;}
+  final String code;
+  ApiException(int status){this(status,null);}
+  ApiException(int status,String code){super("HTTP "+status);this.status=status;this.code=code;}
  }
  static JSONObject authenticate(String base,String path,JSONObject body,String bootstrapToken)throws Exception{
   boolean status=path.equals("/v1/auth/status");
@@ -50,7 +52,21 @@ final class AdvisorApi {
     connection.setDoOutput(true);connection.setFixedLengthStreamingMode(body.length);connection.setRequestProperty("Content-Type",contentType);
     try(OutputStream out=connection.getOutputStream()){out.write(body);}
    }
-   int status=connection.getResponseCode();if(status<200||status>=300)throw new ApiException(status);
+   int status=connection.getResponseCode();if(status<200||status>=300){
+    String code=null;
+    try(InputStream error=connection.getErrorStream()){
+     if(error!=null){
+      ByteArrayOutputStream bounded=new ByteArrayOutputStream();
+      byte[] buf=new byte[512];int length;
+      while((length=error.read(buf))!=-1&&bounded.size()+length<=8192)bounded.write(buf,0,length);
+      if(length==-1){
+       String candidate=new JSONObject(bounded.toString("UTF-8")).optString("code");
+       if(FinancialDiagnostics.explain(candidate)!=null)code=candidate;
+      }
+     }
+    }catch(IOException|JSONException ignored){/* Never surface arbitrary error bodies. */}
+    throw new ApiException(status,code);
+   }
    if(status==204)return new JSONObject();
    try(InputStream in=connection.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
     byte[] buffer=new byte[4096];int length;

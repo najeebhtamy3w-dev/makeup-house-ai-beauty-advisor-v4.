@@ -80,7 +80,8 @@ export async function verifyProviderRequestBudget(env,request,{reservedMicro,max
  const key=(await read('key',env.OPENROUTER_API_KEY,fetcher))?.data;
  if(!key||key.limit_reset!==null||key.include_byok_in_limit!==true)fail('KEY_BUDGET_UNVERIFIED');
  const limit=money(key.limit,Math.ceil),remaining=money(key.limit_remaining,Math.floor),usage=money(key.usage,Math.ceil);
- if(limit<1||limit>CEILING||remaining<1||remaining>limit||usage>limit||remaining+usage>limit)fail('KEY_BUDGET_UNVERIFIED');
+ if(limit<1||limit>CEILING||remaining<0||remaining>limit||usage>limit||remaining+usage>limit)fail('KEY_BUDGET_UNVERIFIED');
+ if(remaining===0)fail('PROVIDER_BUDGET_EXHAUSTED');
  if(key.expires_at!=null&&(!Number.isFinite(Date.parse(key.expires_at))||Date.parse(key.expires_at)<=Date.now()+10000))fail('KEY_BUDGET_UNVERIFIED');
  // A BYOK key can create a separate upstream bill. A past byok_usage==0 or
  // include_byok_in_limit flag does NOT establish that no such route exists.
@@ -133,7 +134,8 @@ export async function verifyProviderRequestBudget(env,request,{reservedMicro,max
  const numerator=BigInt(promptTokens)*decimal(String(promptCap))+BigInt(body.max_tokens)*decimal(String(completionCap));
  const one=(numerator+SCALE-1n)/SCALE;
  const worst=one*BigInt(maxCalls);
- if(worst>BigInt(reservedMicro)||worst>BigInt(remaining))fail('WORST_CASE_EXCEEDS_BUDGET');
+ if(worst>BigInt(remaining))fail('PROVIDER_WORST_CASE_EXCEEDS_BALANCE');
+ if(worst>BigInt(reservedMicro))fail('WORST_CASE_EXCEEDS_BUDGET');
  body.provider={only:[...new Set(tags)],allow_fallbacks:false,require_parameters:true,data_collection:'deny',max_price:{prompt:promptCap,completion:completionCap,request:'0',image:'0'}};
  const approved=await testWindowAllowsProvider(env);
  if(approved)body.plugins=disabledTestPlugins.map(p=>({...p}));

@@ -1,3 +1,4 @@
+import {testWindowCurrent,testWindowRecord} from './provider-test-window.mjs';
 import {tokenHash} from './sessions.mjs';
 const origin='https://integration-unified-v4-remedi-makeup-house-ai-beauty-advisor-v4.najeeb-htamy3w.workers.dev';
 export const devTestStaff=id=>typeof id==='string'&&/^dev33-[a-f0-9-]{36}$/.test(id);
@@ -15,6 +16,12 @@ export async function handleDevTestAccess(request,env,staff,url,now=Date.now()){
  if(!devTestStaff(staff.id))return url.pathname==='/v1/dev-test/session'?json({error:'Not found'},404):null;
  if(!enabled)return json({error:'Development access expired or unavailable'},403);
  if(url.pathname==='/v1/dev-test/session'){
+  if(request.method==='POST'){
+   if(testWindowRecord.authority!=='OWNER_V3.5'||testWindowRecord.baselineOnly!==true||!testWindowRecord.generalStaffIds?.includes(staff.id)||!testWindowCurrent({...env,AI_RUNTIME_ORIGIN:url.origin},testWindowRecord,now))return json({error:'Outside authorized test window'},403);
+   const token=request.headers.get('Authorization').slice(7),expiresAt=Math.min(Date.parse(env.DEV_TEST_UNTIL),Date.parse(testWindowRecord.expiresAt));
+   const updated=await env.DB.prepare('UPDATE sessions SET expires_at=? WHERE token_hash=? AND staff_id=? AND revoked=0 AND expires_at>?').bind(expiresAt,await tokenHash(token),staff.id,now).run();
+   return updated.meta.changes===1?json({expiresAt,renewed:true}):json({error:'Unauthorized'},401);
+  }
   if(request.method!=='GET')return json({error:'Method not allowed'},405);
   const token=request.headers.get('Authorization').slice(7),row=await env.DB.prepare('SELECT expires_at FROM sessions WHERE token_hash=? AND staff_id=? AND revoked=0').bind(await tokenHash(token),staff.id).first();
   return row&&row.expires_at>now?json({token,expiresAt:row.expires_at,staff:{id:staff.id,role:'manager',username:'DEV TEST OWNER'}}):json({error:'Unauthorized'},401);

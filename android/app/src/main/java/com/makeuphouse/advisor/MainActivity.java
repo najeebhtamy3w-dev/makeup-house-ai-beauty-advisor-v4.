@@ -27,11 +27,21 @@ public final class MainActivity extends Activity {
  private AdvisorUiScope.Key advisorScope(){return AdvisorUiScope.key(consultation,activeCustomerId,generation);}
  private void clearAdvisorHandoffs(){pendingAdvisorPhoto=null;pendingRoutineScope=null;pendingRoutine=null;pendingRoutineId=null;}
  private final ConversationSelection selectedProducts=new ConversationSelection();
- private final ArrayList<String> messages=new ArrayList<>();
+ private final ArrayList<AdvisorLine> messages=new ArrayList<>();
+ private record AdvisorLine(String label,String body) {}
+ private static final class BaselineWindowClosed extends java.io.IOException {}
+ private final BaselineSelection baseline=new BaselineSelection();
+ private String restoredBaselineStaff,restoredBaselineMode,baselineModel="";
+ @Override protected void onSaveInstanceState(Bundle state){
+  super.onSaveInstanceState(state);
+  if(BuildConfig.DEBUG&&sessionState!=null){
+   state.putString("baselineStaff",sessionState.staffId);state.putString("baselineMode",baseline.selected());
+  }
+ }
  private interface Work {JSONObject run(AdvisorApi client)throws Exception;}
  private interface Done {void accept(JSONObject result)throws Exception;}
  private interface Failed {void accept(Exception error);}
- @Override public void onCreate(Bundle state){super.onCreate(state);if(BuildConfig.DEBUG)getWindow().clearFlags(8192);else getWindow().setFlags(8192,8192);setContentView(R.layout.activity_main);
+ @Override public void onCreate(Bundle state){super.onCreate(state);if(BuildConfig.DEBUG&&state!=null){restoredBaselineStaff=state.getString("baselineStaff");restoredBaselineMode=state.getString("baselineMode");}if(BuildConfig.DEBUG)getWindow().clearFlags(8192);else getWindow().setFlags(8192,8192);setContentView(R.layout.activity_main);
   content=findViewById(R.id.content);status=findViewById(R.id.status);navigation=findViewById(R.id.navigation);scroll=findViewById(R.id.scroll);sessions=new SessionStore(this);knowledge=new KnowledgeCache(this);offline=new OfflineKnowledgeScreen(this,content,status,new OfflineKnowledgeScreen.Host(){public boolean authorized(){return offlineAvailable();}public boolean busy(){return MainActivity.this.busy;}public void search(String query,OfflineKnowledgeScreen.Result result){offlineRead(query,null,result);}public void detail(String id,OfflineKnowledgeScreen.Result result){offlineRead(null,id,result);}});inventory=new InventoryScreen(this,content,status,new InventoryScreen.Host(){public void request(String method,String path,JSONObject body,InventoryScreen.Result result){task(client->client.request(method,path,body),response->result.accept(response));}public boolean busy(){return MainActivity.this.busy;}public boolean manager(){return role.equals("manager");}});
   outbox=new OutboxScreen(this,content,status,new OutboxScreen.Host(){public void request(String method,String path,JSONObject body,OutboxScreen.Result result){task(client->client.request(method,path,body),response->result.accept(response));}public boolean busy(){return MainActivity.this.busy;}});
   routines=new RoutinesScreen(this,content,status,new RoutinesScreen.Host(){public void request(String method,String path,JSONObject body,RoutinesScreen.Result result){task(client->client.request(method,path,body),response->result.accept(response));}public boolean busy(){return MainActivity.this.busy;}public java.util.List<String> selectedProducts(){return selectedProducts.ids();}});
@@ -65,7 +75,7 @@ public final class MainActivity extends Activity {
  }
  private boolean acceptDevInitialization(){
   android.net.Uri u=getIntent().getData();
-  if(u==null||!"mh-v33-test".equals(u.getScheme())||!"initialize".equals(u.getHost())||u.getQuery()!=null||u.getFragment()==null)return false;
+  if(u==null||!"mh-v33-isolation".equals(u.getScheme())||!"initialize".equals(u.getHost())||u.getQuery()!=null||u.getFragment()==null)return false;
   final String token=u.getFragment();getIntent().setData(null);
   if(!token.matches("[a-f0-9]{64}"))return false;
   busy=true;status.setText("جارٍ تهيئة DEV TEST MODE الآمن…");
@@ -141,6 +151,8 @@ public final class MainActivity extends Activity {
  }
  private void connectedScreen(){
   if(!alive()||api==null)return;
+  if(restoredBaselineStaff!=null&&sessionState!=null&&restoredBaselineStaff.equals(sessionState.staffId))baseline.restore(restoredBaselineMode);
+  restoredBaselineStaff=null;restoredBaselineMode=null;
   navigation.setVisibility(View.VISIBLE);navigation.setEnabled(true);
   String[] sections=role.equals("manager")?new String[]{"المستشار الذكي","المنتجات","المحادثات","العملاء","الموظفون","المتابعات وWhatsApp","الإعدادات"}:new String[]{"المستشار الذكي","المنتجات","المحادثات","الإعدادات"};
   navigation.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,sections));
@@ -151,7 +163,7 @@ public final class MainActivity extends Activity {
   io.execute(()->{AdvisorApi active=client;try{active=freshSession(client);JSONObject result=work.run(active);runOnUiThread(()->{if(isDestroyed()||current!=generation)return;busy=false;navigation.setEnabled(true);status.setText("متصل");try{done.accept(result);}catch(Exception e){status.setText("تعذر قراءة استجابة الخادم");}});
   }catch(Exception e){if(e instanceof AdvisorApi.ApiException&&((AdvisorApi.ApiException)e).status==401)sessions.clearIfToken(active.sessionToken());runOnUiThread(()->{if(isDestroyed()||current!=generation)return;busy=false;navigation.setEnabled(true);if(e instanceof AccountChangedException){clearSession();status.setText("تغيّر الحساب في الجهاز؛ أُغلق سياق الحساب السابق. سجّل الدخول مجددًا");}else if(e instanceof AdvisorApi.ApiException&&((AdvisorApi.ApiException)e).status==401){clearSession();status.setText("انتهت الجلسة؛ سجّل الدخول مجددًا");}else if(failure!=null){failure.accept(e);}else{status.setText(error(e));}});}});
  }
- private String error(Exception e){if(e instanceof AdvisorApi.ApiException){int s=((AdvisorApi.ApiException)e).status;if(s==400)return "بيانات غير صالحة؛ تحقق من الحقول";if(s==409)return "تغيّر السجل أو تعارض الحفظ؛ أعد تحميله قبل التعديل";if(s==403)return "الصلاحية أو موافقة العميل لا تسمح بهذه العملية";if(s==422)return "حُجب حفظ الروتين؛ تحقق من الحساسية وهوية المنتجات وإصداراتها";if(s==429)return "حد الاستخدام أو ميزانية الذكاء غير متاحة";if(s==503)return "الخدمة غير جاهزة؛ راجع إعدادات الخادم";if(s==404)return "السجل غير متاح أو لم تعد لديك صلاحية عرضه";return "تعذر إتمام الطلب ("+s+")";}return "تعذر الاتصال؛ تحقق من الإنترنت ثم أعد المحاولة";}
+ private String error(Exception e){if(e instanceof AdvisorApi.ApiException){AdvisorApi.ApiException apiError=(AdvisorApi.ApiException)e;int s=apiError.status;String financial=FinancialDiagnostics.explain(apiError.code);if(financial!=null)return financial;if(s==400)return "بيانات غير صالحة؛ تحقق من الحقول";if(s==409)return "تغيّر السجل أو تعارض الحفظ؛ أعد تحميله قبل التعديل";if(s==403)return "الصلاحية أو موافقة العميل لا تسمح بهذه العملية";if(s==422)return "حُجب حفظ الروتين؛ تحقق من الحساسية وهوية المنتجات وإصداراتها";if(s==429)return "هذا الخادم لم يحدد سبب الحجب. راجع حالة نافذة الاختبار والميزانية من الإعدادات.";if(s==503)return "الخدمة غير جاهزة؛ راجع إعدادات الخادم";if(s==404)return "السجل غير متاح أو لم تعد لديك صلاحية عرضه";return "تعذر إتمام الطلب ("+s+")";}return "تعذر الاتصال؛ تحقق من الإنترنت ثم أعد المحاولة";}
  private TextView text(String value){TextView view=new TextView(this);view.setText(value);view.setTextSize(16);view.setTextColor(0xff30272a);view.setPadding(8,8,8,8);view.setTextIsSelectable(true);view.setSaveEnabled(false);content.addView(view);return view;}
  private EditText input(String hint){EditText view=new EditText(this);view.setHint(hint);view.setSaveEnabled(false);view.setMaxLines(4);content.addView(view);return view;}
  private Button button(String label,Runnable action){Button view=new Button(this);view.setText(label);view.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff70263e));view.setTextColor(0xffffffff);view.setOnClickListener(v->{if(!busy)action.run();});content.addView(view);return view;}
@@ -199,18 +211,101 @@ public final class MainActivity extends Activity {
     }).create());
   });
  }
- private void chat(){content.removeAllViews();text("المستشار الذكي");text(activeCustomerId==null?"استشارة عامة غير مرتبطة بعميل":"استشارة مرتبطة بملف العميل وموافقته السحابية");text("المنتجات المختارة: "+selectedProducts.ids().size()+" / 5");for(String message:messages)text(message);
+ private void chat(){content.removeAllViews();text("المستشار الذكي");
+  final boolean lab=BuildConfig.DEBUG&&role.equals("manager")&&activeCustomerId==null;
+  final String rawMode=lab?baseline.route(consultation):null;
+  if(lab){
+   text(rawMode==null?"الوضع: INTEGRATED":"الوضع: PURE_GPT_BASELINE / "+rawMode.toUpperCase(java.util.Locale.ROOT)+(consultation==null?" (بانتظار تأكيد الخادم)":""));
+   if(!baselineModel.isEmpty())text("النموذج المبلّغ من الخادم: "+baselineModel);
+   button("حالة الوضع والنموذج، دون تكلفة",()->baselineControl("status",consultation));
+  }
+  text(activeCustomerId==null?"استشارة عامة غير مرتبطة بعميل":"استشارة مرتبطة بملف العميل وموافقته السحابية");text("المنتجات المختارة: "+selectedProducts.ids().size()+" / 5");for(AdvisorLine message:messages){
+   if(message.label()!=null)text(message.label());
+   text(message.body());
+  }
   showAdvisorRoutine();
   if(pendingAdvisorPhoto!=null&&pendingAdvisorPhoto.usableFor(advisorScope())){
    text("أُرفقت هوية صورة للرسالة التالية. يلزم أن يكون إصدار المنتج موثقًا.");
    button("إزالة مرجع الصورة",()->{pendingAdvisorPhoto=null;chat();});
   }
   EditText question=input("اسأل عن البشرة أو الشعر أو المكونات");question.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-  button("إرسال",()->{String q=question.getText().toString().trim();if(q.isEmpty()||q.length()>2000){status.setText("اكتب سؤالًا لا يتجاوز 2000 حرف");return;}String id=consultation,customerId=activeCustomerId;boolean includeProducts=selectedProducts.needsSend(id==null);ArrayList<String> products=new ArrayList<>(selectedProducts.ids());
+  button("إرسال",()->{
+   String typed=question.getText().toString(),clean=typed.trim(),id=consultation,customerId=activeCustomerId;
+   if(clean.isEmpty()||(rawMode==null?clean:typed).length()>2000){status.setText("اكتب سؤالًا لا يتجاوز 2000 حرف");return;}
+   if(lab&&clean.matches("/baseline (single|multi|integrated|status)")){
+    baselineControl(clean.substring(10),id);return;
+   }
+   String q=rawMode==null?clean:typed;
+   boolean includeProducts=selectedProducts.needsSend(id==null);ArrayList<String> products=new ArrayList<>(selectedProducts.ids());
    final AdvisorUiScope.Photo photo=pendingAdvisorPhoto!=null&&pendingAdvisorPhoto.usableFor(advisorScope())?pendingAdvisorPhoto:null;
+   if(rawMode!=null&&(!products.isEmpty()||photo!=null)){
+    status.setText("GPT الخام للنص الاصطناعي فقط. أزل اختيار المنتجات أو مرجع الصورة، أو ارجع صراحةً إلى INTEGRATED.");return;
+   }
    if(photo!=null&&includeProducts&&!products.contains(photo.productId)){status.setText("اختر المنتج المرتبط بالصورة أو أزل مرجع الصورة قبل الإرسال");return;}
-   task(client->{JSONObject body=new JSONObject().put("question",q);if(includeProducts)body.put("productIds",new JSONArray(products));if(id!=null)body.put("consultationId",id);if(customerId!=null)body.put("customerId",customerId);if(photo!=null)body.put("visionProposalId",photo.proposalId);return client.request("/v1/advisor",body);},result->{consultation=result.getString("consultationId");JSONArray returned=result.getJSONArray("productIds");ArrayList<String> confirmed=new ArrayList<>();for(int i=0;i<returned.length();i++)confirmed.add(returned.getString(i));selectedProducts.confirmed(confirmed);pendingAdvisorPhoto=null;pendingRoutine=result.optJSONObject("routinePreview");pendingRoutineScope=pendingRoutine==null?null:advisorScope();pendingRoutineId=pendingRoutine==null?null:java.util.UUID.randomUUID().toString();messages.add("أنت: "+q);messages.add("المستشار: "+render(result));chat();scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));});});
-  button("محادثة جديدة",()->{consultation=null;activeCustomerId=null;messages.clear();selectedProducts.reset();clearAdvisorHandoffs();chat();});
+   task(client->{
+    String target=id;
+    if(rawMode!=null&&target==null){
+     JSONObject init=baselineRequest(client,rawMode,null);
+     target=init.getString("consultationId");
+     if(!BaselineSelection.accepts(rawMode,target,init.getJSONObject("baseline").getString("mode"),init.getJSONObject("baseline").optBoolean("control")))
+      throw new java.io.IOException("Baseline not confirmed");
+     if(!init.getJSONObject("baseline").optBoolean("paidAuthorized"))throw new BaselineWindowClosed();
+    }
+    JSONObject body=new JSONObject().put("question",q);
+    if(includeProducts)body.put("productIds",new JSONArray(products));
+    if(target!=null)body.put("consultationId",target);
+    if(customerId!=null)body.put("customerId",customerId);
+    if(photo!=null)body.put("visionProposalId",photo.proposalId);
+    JSONObject result=client.request("/v1/advisor",body);
+    if(rawMode!=null&&!target.equals(result.optString("consultationId")))throw new java.io.IOException("Baseline conversation changed");
+    return result;
+   },result->{
+    JSONObject detail=result.optJSONObject("baseline");
+    String returnedId=result.getString("consultationId");
+    if(rawMode!=null&&(detail==null||!detail.optBoolean("rawText")||!rawMode.equals(detail.optString("mode"))||!rawMode.equals(BaselineSelection.fromId(returnedId)))){
+     status.setText("تعذر تأكيد رد GPT الخام؛ لم يُعرض الرد كخط أساس.");return;
+    }
+    consultation=returnedId;
+    if(detail!=null)baselineModel=detail.optString("model","");
+    JSONArray returned=result.getJSONArray("productIds");ArrayList<String> confirmed=new ArrayList<>();for(int i=0;i<returned.length();i++)confirmed.add(returned.getString(i));
+    selectedProducts.confirmed(confirmed);pendingAdvisorPhoto=null;pendingRoutine=result.optJSONObject("routinePreview");pendingRoutineScope=pendingRoutine==null?null:advisorScope();pendingRoutineId=pendingRoutine==null?null:java.util.UUID.randomUUID().toString();
+    messages.add(new AdvisorLine(null,"أنت: "+q));messages.add(rawMode==null?new AdvisorLine(null,"المستشار: "+render(result)):new AdvisorLine("GPT:",result.getString("answer")));
+    chat();scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+   },failure->status.setText(failure instanceof BaselineWindowClosed?"نافذة الاختبار المدفوع غير سارية؛ لم يُرسل السؤال إلى GPT.":error(failure)));});
+  button("محادثة جديدة",()->{
+   if(rawMode!=null)baseline.restore(rawMode);
+   resetAdvisor(null);chat();
+  });
+ }
+ private void resetAdvisor(String id){consultation=id;activeCustomerId=null;messages.clear();selectedProducts.reset();clearAdvisorHandoffs();}
+ private JSONObject baselineRequest(AdvisorApi client,String mode,String id)throws Exception{
+  JSONObject body=new JSONObject().put("question","/baseline "+mode);
+  if(id!=null)body.put("consultationId",id);
+  return client.request("/v1/advisor",body);
+ }
+ private void baselineControl(String command,String id){
+
+  if(!selectedProducts.ids().isEmpty()||pendingAdvisorPhoto!=null){
+   status.setText("لم تُرسل بيانات المنتجات أو الصور. ابدأ محادثة عامة نظيفة لتغيير الوضع.");return;
+  }
+  final String action="status".equals(command)&&id==null&&baseline.selected()!=null?baseline.selected():command;
+  task(client->baselineRequest(client,action,id),result->{
+   JSONObject detail=result.getJSONObject("baseline");String returnedId=result.isNull("consultationId")?null:result.getString("consultationId");
+   String reported=detail.getString("mode");
+   if("status".equals(action)){
+    String expected=BaselineSelection.fromId(id);
+    if(!detail.optBoolean("control")||(id!=null&&!id.equals(returnedId))||!java.util.Objects.equals(expected==null?"integrated":expected,reported)){
+     status.setText("تعذر تأكيد حالة الوضع من الخادم");return;
+    }
+   }else{
+    if(!BaselineSelection.accepts(action,returnedId,reported,detail.optBoolean("control"))){status.setText("تعذر تأكيد تغيير الوضع؛ بقيت المحادثة السابقة");return;}
+    baseline.restore(action);resetAdvisor(returnedId);
+   }
+   baselineModel=detail.getString("model");
+   String route=detail.getString("route");
+   String window=detail.optBoolean("paidAuthorized")?"نافذة الاختبار سارية؛ يبقى فحص الميزانية إلزاميًا.":"نافذة الاختبار المدفوع منتهية أو غير متاحة.";
+   messages.add(new AdvisorLine("حالة الاختبار (دون استدعاء GPT):",route+" / "+baselineModel+"\n"+window));chat();
+  });
  }
  private void products(){button("المعرفة المحفوظة دون اتصال",offline::show);button("تحديث المنتجات المحفوظة وإزالة غير المعتمد",()->task(this::syncKnowledge,response->status.setText("اكتمل تحديث المنتجات المحفوظة: "+response.optInt("updated")+"؛ أُزيل غير المتاح أو غير المعتمد: "+response.optInt("invalidated"))));if(role.equals("manager"))button("استيراد منتجات من ملف Excel",productImport::show);text("ابحث باسم المنتج أو اكتب الباركود");EditText query=input("اسم المنتج أو الباركود");button("بحث",()->{String q=query.getText().toString().trim();if(q.isEmpty()||q.length()>120)return;task(client->client.request("/v1/products?q="+encode(q),null),result->{content.removeAllViews();products();JSONArray rows=result.getJSONArray("products");if(rows.length()==0)text("لم يتم العثور على منتجات موثقة");for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);String id=row.getString("id");button(row.optString("name")+" — "+row.optString("brand"),()->product(id));}});});}
  private void product(String id){task(client->{JSONObject response=client.request("/v1/products/"+encode(id),null);synchronized(SessionStore.LOCK){SessionStore.Record stored=sessions.load();if(stored!=null&&stored.token.equals(client.sessionToken()))try{knowledge.cacheProduct(response.getJSONObject("product"));}catch(Exception cacheUnavailable){/* Online product remains authoritative; cache errors do not fabricate data. */}}return response;},result->{content.removeAllViews();JSONObject p=result.getJSONObject("product");text(p.optString("name"));text("العلامة: "+p.optString("brand")+"\nالإصدار: "+p.optString("variant")+"\nالباركود: "+p.optString("barcode")+"\nحالة المراجعة: "+p.optString("review_status"));text("المكونات: "+p.optString("ingredients_json","غير متاحة"));Button choice=button(selectedProducts.ids().contains(id)?"إزالة من الاستشارة":"اختيار للاستشارة",()->{});choice.setOnClickListener(v->{if(busy)return;if(!p.optString("review_status").equals("verified")){status.setText("وثّق هوية المنتج ومكوناته قبل اختياره للاستشارة");return;}if(!selectedProducts.toggle(id)){status.setText("الحد الأقصى خمسة منتجات");return;}choice.setText(selectedProducts.ids().contains(id)?"إزالة من الاستشارة":"اختيار للاستشارة");status.setText("تم تحديث منتجات الاستشارة");});if(role.equals("manager")&&p.optString("review_status").equals("draft")){button("مراجعة هوية المنتج ومكوناته",()->reviewProduct(id,p));}if(role.equals("manager"))button("صور العبوة وقراءة الملصق",()->vision.show(id,p.optInt("revision"),p.optString("name")));button("التوفر المحلي والدفعات",()->inventory.showAvailability(id));button("العودة للبحث",()->{content.removeAllViews();products();});});}
@@ -219,7 +314,7 @@ public final class MainActivity extends Activity {
  }
  private void history(String before){task(client->client.request("/v1/consultations"+(before==null?"":"?before="+encode(before)),null),result->{content.removeAllViews();text("استشاراتي المصرح بها");JSONArray rows=result.getJSONArray("consultations");if(rows.length()==0)text("لا توجد محادثات متاحة");for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);String id=row.getString("id");button(row.optString("created_at")+"\n"+id,()->openConversation(id));}String next=result.isNull("nextCursor")?null:result.optString("nextCursor",null);if(next!=null)button("محادثات أقدم",()->history(next));});}
  private void openConversation(String id){task(client->client.request("/v1/consultations/"+encode(id),null),result->{JSONObject c=result.getJSONObject("consultation");String customerId=c.isNull("customer_id")?null:c.getString("customer_id");if(customerId!=null&&!role.equals("manager")){status.setText("لا تسمح صلاحيتك بمحادثة عميل");return;}consultation=id;activeCustomerId=customerId;messages.clear();selectedProducts.reset();clearAdvisorHandoffs();JSONArray ids=new JSONArray(c.optString("product_ids_json","[]"));ArrayList<String> confirmed=new ArrayList<>();for(int i=0;i<ids.length();i++)confirmed.add(ids.getString(i));selectedProducts.confirmed(confirmed);
-  JSONArray rows=result.getJSONArray("messages");for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);String body=row.getString("body");if(row.getString("role").equals("assistant")){try{body=render(new JSONObject(body));}catch(JSONException ignored){body="تعذر قراءة الرسالة المحفوظة";}}messages.add((row.getString("role").equals("user")?"أنت: ":"المستشار: ")+body);}navigation.setSelection(0);chat();if(!result.isNull("nextCursor"))status.setText("تُعرض آخر 100 رسالة؛ قد توجد رسائل أقدم");});}
+  JSONArray rows=result.getJSONArray("messages");for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);String body=row.getString("body");if(row.getString("role").equals("assistant")){try{JSONObject stored=new JSONObject(body);if(BuildConfig.DEBUG&&BaselineSelection.fromId(id)!=null){messages.add(new AdvisorLine("GPT:",stored.getString("answer")));continue;}body=render(stored);}catch(JSONException ignored){body="تعذر قراءة الرسالة المحفوظة";}}messages.add(new AdvisorLine(null,(row.getString("role").equals("user")?"أنت: ":"المستشار: ")+body));}navigation.setSelection(0);chat();if(!result.isNull("nextCursor"))status.setText("تُعرض آخر 100 رسالة؛ قد توجد رسائل أقدم");});}
  private void customers(){button("إنشاء ملف عميل",customerProfiles::create);text("البحث عن العميل برقم الهاتف الكامل");EditText phone=input("رقم الهاتف");phone.setInputType(InputType.TYPE_CLASS_PHONE);button("بحث",()->task(client->client.request("/v1/customers?phone="+encode(phone.getText().toString().trim()),null),result->{JSONArray rows=result.getJSONArray("customers");for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);String id=row.getString("id");button(row.getString("name"),()->customer(id));}if(rows.length()==0)text("لا يوجد عميل مطابق");}));}
  private void customer(String id){task(client->client.request("/v1/customers/"+encode(id),null),result->{content.removeAllViews();JSONObject c=result.getJSONObject("customer");text(c.optString("name"));button("تعديل الملف التجميلي وبيانات التواصل",()->customerProfiles.edit(id));text("الهاتف: "+c.optString("phone"));text("الملف التجميلي: "+c.optString("cosmetic_profile_json"));if(c.optInt("cloud_ai_consent")==1)button("بدء استشارة مرتبطة بهذا العميل",()->{consultation=null;activeCustomerId=id;messages.clear();selectedProducts.reset();clearAdvisorHandoffs();navigation.setSelection(0);chat();});button("حذف بيانات العميل نهائيًا",()->eraseCustomer(id));button("ذاكرة العميل وتصحيح المعلومات",()->customerMemory.show(id));button("مسودات روتين العميل",()->routines.show(id,null));if(c.optInt("contact_consent")==1)button("إعداد متابعة وWhatsApp",()->outbox.create(id,c.optString("name"),c.optString("phone")));boolean granted=c.optInt("cloud_ai_consent")==1;text("الموافقة المستقلة للذكاء السحابي: "+(granted?"ممنوحة":"غير ممنوحة"));button(granted?"سحب الموافقة السحابية":"تسجيل موافقة العميل السحابية",()->new AlertDialog.Builder(this).setTitle("موافقة العميل المستقلة").setMessage(granted?"سيُمنع استخدام بيانات العميل في الاستدلال السحابي واسترجاع المحادثات المرتبطة به.":"سجّل الموافقة فقط بعد موافقة العميل الصريحة على معالجة بياناته التجميلية لدى مزود الذكاء السحابي. موافقة التواصل منفصلة.").setNegativeButton("إلغاء",null).setPositiveButton("تأكيد",(d,w)->task(client->client.request("PUT","/v1/customers/"+encode(id)+"/cloud-ai-consent",new JSONObject().put("granted",!granted)),r->{if(granted&&id.equals(activeCustomerId)){consultation=null;activeCustomerId=null;messages.clear();selectedProducts.reset();clearAdvisorHandoffs();}customer(id);})).show());});}
  private void eraseCustomer(String id){task(client->client.request("/v1/customers/"+encode(id)+"/erasure-preview",null),preview->{
@@ -228,8 +323,34 @@ public final class MainActivity extends Activity {
   AlertDialog dialog=new AlertDialog.Builder(this).setTitle("حذف بيانات العميل نهائيًا").setView(form).setNegativeButton("إلغاء",null).setPositiveButton("حذف نهائي",null).create();dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{if(busy)return;if(!confirmed.isChecked()||!AuthInput.password(password.getText().toString())){status.setText("أكمل تأكيد الحذف وكلمة مرور المدير");return;}String pass=password.getText().toString();password.setText("");task(client->client.request("DELETE","/v1/customers/"+encode(id),new JSONObject().put("confirmed",true).put("managerPassword",pass).put("expectedSnapshot",preview.getString("expectedSnapshot"))),deleted->{dialog.dismiss();consultation=null;activeCustomerId=null;messages.clear();selectedProducts.reset();clearAdvisorHandoffs();content.removeAllViews();text("حُذفت بيانات العميل المرتبطة محليًا بالخادم؛ راجع حدود الاحتفاظ المذكورة");customers();});}));SecureDialogs.show(dialog);
  });}
  private void staff(){task(client->client.request("/v1/staff",null),result->{content.removeAllViews();text("الموظفون والصلاحيات");JSONArray rows=result.getJSONArray("staff");for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);String id=row.getString("id");text(id+" — "+row.optString("role")+" — "+(row.optInt("active")==1?"نشط":"معطل"));if(row.optString("role").equals("employee")&&row.optInt("active")==1)button("تعيين بيانات دخول الموظف",()->auth.showStaffCredentials(id));}button("إضافة موظف",()->new AlertDialog.Builder(this).setMessage("إضافة حساب موظف جديد؟").setNegativeButton("إلغاء",null).setPositiveButton("إضافة",(d,w)->task(client->client.request("/v1/staff",new JSONObject()),r->staff())).show());});}
- private void settings(){button("تغيير كلمة المرور وتأمين الجلسات",auth::showChangePassword);text("بيئة الاختبار الخاصة\n"+BASE);text("الذكاء سحابي ويتطلب الإنترنت. هذه النسخة لا تحفظ ملفات العملاء أو المحادثات دون اتصال.");if(role.equals("manager"))button("حالة اتصال الذكاء",()->task(client->client.request("/v1/runtime/ai",null),result->text(result.toString(2))));if(role.equals("manager"))button("تشخيص حدود تكلفة الطلب قبل الاستدعاء",()->task(client->client.request("/v1/runtime/ai-request-budget",null),result->text("تشخيص للقراءة فقط؛ لا يفعّل الذكاء ولا يصرف الرصيد\n"+result.toString(2))));if(role.equals("manager"))button("ميزانية الذكاء وحد المزود",()->task(client->client.request("/v1/runtime/ai-budget",null),result->text(result.toString(2))));button("تسجيل الخروج وإلغاء الجلسة",()->task(client->{synchronized(SessionStore.LOCK){AdvisorApi latest=freshSession(client);JSONObject response=latest.request("DELETE","/v1/session",null);sessions.clearIfToken(latest.sessionToken());return response;}},result->{clearSession();status.setText("تم إلغاء الجلسة وتسجيل الخروج");}));}
- private void clearSession(){generation++;synchronized(SessionStore.LOCK){knowledge.clear();offlineExpiry=0;offlineRevision=-1;}offline.clear();awaitingProductImport=false;if(vision!=null)vision.clear();pendingSavedToken=null;api=null;sessionState=null;role="";consultation=null;activeCustomerId=null;messages.clear();selectedProducts.reset();clearAdvisorHandoffs();navigation.setVisibility(View.GONE);auth.showLogin();}
+ private void settings(){button("تغيير كلمة المرور وتأمين الجلسات",auth::showChangePassword);text("بيئة الاختبار الخاصة\n"+BASE);text("الذكاء سحابي ويتطلب الإنترنت. هذه النسخة لا تحفظ ملفات العملاء أو المحادثات دون اتصال.");if(role.equals("manager"))button("حالة اتصال الذكاء",()->task(client->client.request("/v1/runtime/ai",null),result->text(result.toString(2))));if(role.equals("manager"))button("تشخيص حدود تكلفة الطلب قبل الاستدعاء",()->task(client->client.request("/v1/runtime/ai-request-budget",null),result->text("تشخيص للقراءة فقط؛ لا يفعّل الذكاء ولا يصرف الرصيد\n"+result.toString(2))));if(role.equals("manager"))button("التشخيص المالي: الإنفاق والرصيد والحجوزات",()->task(client->{
+  try{return client.request("/v1/runtime/ai-financial-diagnostics",null);}
+  catch(AdvisorApi.ApiException e){if(e.status!=404)throw e;return client.request("/v1/runtime/ai-budget",null);}
+ },this::showFinancialDiagnostics));button("تسجيل الخروج وإلغاء الجلسة",()->task(client->{synchronized(SessionStore.LOCK){AdvisorApi latest=freshSession(client);JSONObject response=latest.request("DELETE","/v1/session",null);sessions.clearIfToken(latest.sessionToken());return response;}},result->{clearSession();status.setText("تم إلغاء الجلسة وتسجيل الخروج");}));}
+ private void showFinancialDiagnostics(JSONObject data){
+  JSONObject life=data.optJSONObject("lifetime"),month=data.optJSONObject("monthly"),provider=data.optJSONObject("provider"),window=data.optJSONObject("window");
+  if(month==null)month=data.optJSONObject("local");
+  if(life!=null)showBudgetNumbers("الميزانية المحلية غير المتجددة",life);
+  if(month!=null)showBudgetNumbers("السجل المحلي لهذا الشهر",month);
+  if(provider==null)text("تعذر التحقق من رصيد OpenRouter.");
+  else text("OpenRouter: الإنفاق "+money(provider,"usageMicro")+"، المتبقي "+money(provider,"remainingMicro")+"، السقف "+money(provider,"limitMicro"));
+  if(!data.isNull("providerUsageMinusLocalMicro")){
+   long delta=data.optLong("providerUsageMinusLocalMicro");
+   text("فرق المزود عن السجل المحلي: "+(delta<0?"−":"")+FinancialDiagnostics.usd(Math.abs(delta))+"؛ لا يثبت وحده وجود خصم مكرر.");
+  }
+  if(window!=null){
+   String why=FinancialDiagnostics.explain(window.optString("reason"));
+   text((why==null?"نافذة الاختبار سارية حسب الخادم؛ الحجز لا يزال مطلوبًا.":why)+"\nوقت انتهاء النافذة (UTC): "+window.optString("expiresAt","غير متاح"));
+  }else text("هذه النسخة المنشورة من الخادم تعرض الأرصدة دون سجل الأسباب المفصل.");
+  String blocked=FinancialDiagnostics.explain(data.optString("integratedLocalAdmission"));if(blocked!=null)text("فحص حجز الوضع المتكامل: "+blocked);
+  if(life!=null&&!life.isNull("uncertainCount"))text("طلبات غير محسومة: "+life.optInt("uncertainCount"));
+  JSONArray recent=data.optJSONArray("recent");if(recent!=null)for(int i=0;i<recent.length();i++){
+   JSONObject r=recent.optJSONObject(i);if(r!=null)text(r.optString("created_at")+" UTC: "+("settled".equals(r.optString("status"))?"تكلفة مسوّاة "+money(r,"actual_micro"):"حجز لم يُسوّ "+money(r,"reserved_micro")));
+  }
+ }
+ private void showBudgetNumbers(String label,JSONObject value){text(label+": المستهلك "+money(value,"spentMicro")+"، المحجوز "+money(value,"reservedMicro")+"، المتبقي "+money(value,"remainingMicro")+"، السقف "+money(value,"limitMicro"));}
+ private static String money(JSONObject value,String field){return FinancialDiagnostics.usd(value.isNull(field)?-1:value.optLong(field,-1));}
+ private void clearSession(){generation++;synchronized(SessionStore.LOCK){knowledge.clear();offlineExpiry=0;offlineRevision=-1;}offline.clear();awaitingProductImport=false;if(vision!=null)vision.clear();pendingSavedToken=null;api=null;sessionState=null;role="";baseline.restore(null);baselineModel="";restoredBaselineStaff=null;restoredBaselineMode=null;consultation=null;activeCustomerId=null;messages.clear();selectedProducts.reset();clearAdvisorHandoffs();navigation.setVisibility(View.GONE);auth.showLogin();}
  private JSONObject syncKnowledge(AdvisorApi client)throws Exception{
   ArrayList<String> ids=new ArrayList<>();synchronized(SessionStore.LOCK){SessionStore.Record stored=sessions.load();if(stored==null||!stored.token.equals(client.sessionToken()))throw new AccountChangedException();JSONArray products=knowledge.search("",stored.expiresAt>System.currentTimeMillis()).getJSONArray("products");for(int i=0;i<products.length();i++)ids.add(products.getJSONObject(i).getString("id"));}
   int updated=0,invalidated=0;for(int from=0;from<ids.size();){if(!alive())throw new java.io.InterruptedIOException("Activity closed");int size=Math.min(20,ids.size()-from);boolean completed=false;while(!completed){java.util.List<String> batch=new ArrayList<>(ids.subList(from,from+size));JSONObject response;try{response=client.request("/v1/knowledge/sync",new JSONObject().put("productIds",new JSONArray(batch)));}catch(AdvisorApi.ApiException error){if(error.status==413&&size>1){size=Math.max(1,size/2);continue;}throw error;}synchronized(SessionStore.LOCK){SessionStore.Record stored=sessions.load();if(stored==null||!stored.token.equals(client.sessionToken())||stored.expiresAt<=System.currentTimeMillis())throw new AccountChangedException();knowledge.applySync(response,batch);}updated+=response.getJSONArray("products").length();invalidated+=response.getJSONArray("invalidatedIds").length();from+=size;completed=true;}}

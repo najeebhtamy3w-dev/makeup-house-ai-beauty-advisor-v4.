@@ -1,8 +1,6 @@
 name: Owner V3.3 isolated Preview Debug
 on:
-  push:
-    branches: ['integration/unified-v4-remediation']
-    paths: ['android/**', '.github/workflows/v33-debug.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

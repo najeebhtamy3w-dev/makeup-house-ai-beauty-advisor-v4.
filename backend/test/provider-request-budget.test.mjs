@@ -38,7 +38,7 @@ test('uses highest context and rates across endpoint variants, never cheapest ca
 });
 test('blocks entire multi-call plan before generation if reservation or provider remaining is insufficient',async()=>{
  await rejects(()=>run({}, {reservedMicro:8191}),'WORST_CASE_EXCEEDS_BUDGET');
- await rejects(()=>run({key:{limit_remaining:0.001,usage:0.999}}),'WORST_CASE_EXCEEDS_BUDGET');
+ await rejects(()=>run({key:{limit_remaining:0.001,usage:0.999}}),'PROVIDER_WORST_CASE_EXCEEDS_BALANCE');
  await rejects(()=>run({endpoint:{context_length:1000000,max_prompt_tokens:1000000}}),'WORST_CASE_EXCEEDS_BUDGET');
 });
 test('rejects unverified, recurring, excessive or inconsistent provider budgets',async()=>{
@@ -188,4 +188,7 @@ test('administrative observation cannot authorize a different inference workspac
  const f=fixture();
  await assert.rejects(()=>verifyProviderRequestBudget({...env,AI_TEST_WINDOW_ID:'scoped'},request,{reservedMicro:100000,fetcher:f.fetcher}),e=>e.code==='ADMINISTRATIVE_WORKSPACE_MISMATCH');
  assert.equal(f.calls.length,1);
+});
+test('a verified exhausted provider key is not a request reservation or metadata failure',async()=>{
+ await rejects(()=>run({key:{limit_remaining:0,usage:1}}),'PROVIDER_BUDGET_EXHAUSTED');
 });

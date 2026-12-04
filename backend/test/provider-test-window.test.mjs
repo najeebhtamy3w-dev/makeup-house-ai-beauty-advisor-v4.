@@ -54,3 +54,9 @@ test('expired test approval is a budget gate, not a customer-consent error; no p
  const response=await handleAdvisor(new Request('https://test.invalid/v1/advisor',{method:'POST',body:JSON.stringify({question:'general'})}),e,{role:'manager',id:'dev33-synthetic'},()=>{assert.fail('must not dispatch');});
  assert.equal(response.status,429);assert.equal((await response.json()).code,'AI_TEST_AUTHORIZATION_UNAVAILABLE');
 });
+test('owner V3.5 grants exactly 24h to pure transport only without expanding the former one-hour authority',async()=>{
+ const r={...record,authority:'OWNER_V3.5',baselineOnly:true,observedAt:new Date(now).toISOString(),expiresAt:new Date(now+86400000).toISOString(),keyHash:await sha256('synthetic-key'),generalStaffIds:['owner']};
+ const e={...env,AI_BASELINE_REQUEST:true};assert.equal(testWindowCurrent(e,r,now+1),true);assert.equal(testWindowCurrent(e,r,now+86400000),false);assert.equal(testWindowCurrent(e,{...r,expiresAt:new Date(now+86400001).toISOString()},now),false);
+ assert.equal(await testWindowAllowsProvider(e,r),true);assert.equal(await testWindowAllowsProvider(env,r),false);
+ assert.equal(await testWindowAllowsInput(e,{id:'owner',role:'manager'},{question:'synthetic'},r),true);assert.equal(await testWindowAllowsInput(env,{id:'owner',role:'manager'},{question:'synthetic'},r),false);
+});
