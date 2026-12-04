@@ -1,0 +1,30 @@
+name: Import owner-approved unified history
+on:
+  push:
+    branches: ['activation/unified-v21-history-import']
+permissions:
+  contents: write
+jobs:
+  restore-approved-history:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify and publish exact approved commit without rewriting any branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '4e31f86934a073d47a92a82dd0892905abf372553f11df019c3f09ecb0424945  recovery/approved-import.bundle' | sha256sum --check
+          git bundle verify recovery/approved-import.bundle
+          git fetch recovery/approved-import.bundle refs/heads/integration/unified-v4-remediation
+          test "$(git rev-parse FETCH_HEAD)" = 1cecc987b3a9cdf7da8da013b89a1181274f0a42
+          test "$(git rev-parse FETCH_HEAD^{tree})" = a05144976323a57580333dc42abf6b0e025bd4ad
+          git fsck --strict
+          current=$(git ls-remote origin refs/heads/integration/unified-v4-remediation | cut -f1)
+          if [ -n "$current" ]; then
+            test "$current" = 1cecc987b3a9cdf7da8da013b89a1181274f0a42
+          else
+            git push origin 1cecc987b3a9cdf7da8da013b89a1181274f0a42:refs/heads/integration/unified-v4-remediation
+          fi
+          git ls-remote origin refs/heads/integration/unified-v4-remediation
