@@ -89,7 +89,10 @@ export async function verifyProviderRequestBudget(env,request,{reservedMicro,max
  if(data?.id!==model||!Array.isArray(data.endpoints)||!data.endpoints.length||data.endpoints.length>100||JSON.stringify(data.architecture?.output_modalities)!=='["text"]')fail('MODEL_METADATA_UNVERIFIED');
  let promptTokens=0,promptRate=0n,completionRate=0n;const tags=[];
  for(const endpoint of data.endpoints){
- if(endpoint.model_id!==model||!integer(endpoint.context_length)||!integer(endpoint.max_prompt_tokens)||endpoint.max_prompt_tokens>endpoint.context_length||!integer(endpoint.max_completion_tokens)||endpoint.max_completion_tokens<body.max_tokens||!Array.isArray(endpoint.supported_parameters)||!endpoint.supported_parameters.includes('max_tokens')||typeof endpoint.tag!=='string'||!/^[-a-z0-9]+(?:\/[-a-z0-9]+)*$/.test(endpoint.tag))fail('MODEL_METADATA_UNVERIFIED');
+ // A missing separate prompt ceiling never permits guessing a smaller context.
+ // The complete model context remains a conservative upper bound for input.
+ const promptBound=endpoint.max_prompt_tokens===null?endpoint.context_length:endpoint.max_prompt_tokens;
+ if(endpoint.model_id!==model||!integer(endpoint.context_length)||!integer(promptBound)||promptBound>endpoint.context_length||!integer(endpoint.max_completion_tokens)||endpoint.max_completion_tokens<body.max_tokens||!Array.isArray(endpoint.supported_parameters)||!endpoint.supported_parameters.some(p=>['max_tokens','max_completion_tokens'].includes(p))||typeof endpoint.tag!=='string'||!/^[-a-z0-9]+(?:\/[-a-z0-9]+)*$/.test(endpoint.tag))fail('MODEL_METADATA_UNVERIFIED');
  if(body.tools?.length&&!endpoint.supported_parameters.includes('tools'))fail('MODEL_METADATA_UNVERIFIED');
  const p=endpoint.pricing;
  if(!p||!Object.hasOwn(p,'request')||!Object.hasOwn(p,'image'))fail('PRICING_UNVERIFIED');
@@ -97,7 +100,7 @@ export async function verifyProviderRequestBudget(env,request,{reservedMicro,max
  for(const [name,value] of Object.entries(p))if(!['prompt','completion'].includes(name)&&decimal(value)!==0n)fail('PRICING_UNVERIFIED');
  const pr=decimal(p.prompt),cr=decimal(p.completion);
  promptRate=pr>promptRate?pr:promptRate;completionRate=cr>completionRate?cr:completionRate;
- promptTokens=Math.max(promptTokens,endpoint.max_prompt_tokens);tags.push(endpoint.tag);
+ promptTokens=Math.max(promptTokens,promptBound);tags.push(endpoint.tag);
  }
  const promptCap=priceCap(promptRate),completionCap=priceCap(completionRate);
  // The full endpoint prompt maximum includes hidden chat framing, instructions,

@@ -59,7 +59,7 @@ test('refuses missing/unknown/nonzero ancillary or malformed pricing without rou
 });
 test('refuses wrong model, missing limits, unsupported output/tool bounds and model aliases',async()=>{
  await rejects(()=>run({model:{id:'another/model'}}),'MODEL_METADATA_UNVERIFIED');
- for(const endpoint of [{max_prompt_tokens:null},{max_completion_tokens:100},{supported_parameters:[]},{context_length:1},{tag:'invalid tag'}])await rejects(()=>run({endpoint}),'MODEL_METADATA_UNVERIFIED');
+ for(const endpoint of [{max_prompt_tokens:0},{max_completion_tokens:100},{supported_parameters:[]},{context_length:1},{tag:'invalid tag'}])await rejects(()=>run({endpoint}),'MODEL_METADATA_UNVERIFIED');
  const f=fixture();await rejects(()=>verifyProviderRequestBudget({...env,OPENROUTER_MODEL:'openai/gpt-4.1-mini:online'},request,{reservedMicro:10000,fetcher:f.fetcher}),'PROVIDER_CONFIGURATION_UNVERIFIED');assert.equal(f.calls.length,0);
 });
 test('bounds cover all tool schema and tool transcript, not merely user text',async()=>{
@@ -151,4 +151,15 @@ test('ordinary inference key cannot masquerade as management credential',async()
  let calls=0;
  await assert.rejects(()=>verifyProviderRequestBudget({...env,OPENROUTER_MANAGEMENT_READ_KEY:'test-management-read-secret'},request,{reservedMicro:100000,fetcher:async(url)=>{calls++;return Response.json({data:url.endsWith('/key')&&calls===1?{limit:1,limit_remaining:1,usage:0,limit_reset:null,include_byok_in_limit:true,workspace_id:'test-workspace'}:{is_management_key:false}});}}),e=>e.code==='PROVIDER_MANAGEMENT_CREDENTIAL_UNVERIFIED');
  assert.equal(calls,2);
+});
+
+test('nullable prompt ceiling uses the entire context and recognizes advertised completion-limit spelling',async()=>{
+ const {result}=await run({endpoint:{max_prompt_tokens:null,supported_parameters:['max_completion_tokens','tools']}});
+ assert.equal(result.promptTokenBound,10000);
+ assert.equal(result.perCallWorstCaseMicro,11024);
+ assert.equal(result.worstCaseMicro,22048);
+ assert.equal(result.paidCallAllowed,false);
+});
+test('actual text metadata shape still cannot bypass missing ancillary-price proof',async()=>{
+ await rejects(()=>run({endpoint:{context_length:1047576,max_prompt_tokens:null,max_completion_tokens:942818,supported_parameters:['max_completion_tokens','tools'],pricing:{prompt:'0.0000004',completion:'0.0000016',input_cache_read:'0.0000001',discount:0}}}),'PRICING_UNVERIFIED');
 });

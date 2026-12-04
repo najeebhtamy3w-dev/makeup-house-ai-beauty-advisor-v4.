@@ -19,7 +19,7 @@
   },
   "focusedLocal": {
     "migrationAndStorage": 49,
-    "providerAndBudget": 27
+    "providerAndBudget": 29
   },
   "migrationEvidence": {
     "status": 200,
@@ -121,9 +121,9 @@
     "body": {
       "status": "BLOCKED",
       "paidCallAllowed": false,
-      "reason": "PROVIDER_METADATA_UNAVAILABLE",
-      "providerStatus": 401,
-      "operation": "byok_configuration",
+      "reason": "MODEL_METADATA_UNVERIFIED",
+      "providerStatus": null,
+      "operation": null,
       "transportError": null,
       "transportReason": null,
       "limitation": "Read-only diagnostics; this response does not authorize or execute paid inference."
@@ -210,7 +210,7 @@
     "Actual endpoint pricing schema differs from old test fixtures; text-only price proof must be completed before dispatch. Images and embeddings remain blocked."
   ],
   "currentBlockers": [
-    "BYOK metadata GET returns401 with inference key; separate server-only read-only management credential required.",
-    "Provider plugin settings proof and actual text pricing contract remain mandatory before inference."
+    "Nullable model prompt limit and completion parameter spelling have a conservative compatibility fix pending live verification.",
+    "Ancillary-price and effective-plugin proof remain unverified; paid dispatch remains blocked."
   ]
 }

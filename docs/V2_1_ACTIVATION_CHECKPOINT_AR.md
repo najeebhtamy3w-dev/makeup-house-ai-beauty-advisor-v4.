@@ -40,3 +40,10 @@ Health200؛ دخول مدير التطبيق200؛ D1/R2 كلاهما true. أح�
 نجح PATCH لدى المزود، ثم أثبت Preview عبر API أن includesByok=true وlimitMicro=1000000 وremainingMicro=1000000 وusageMicro=0 وreset=null. أصبحت أهلية السقف الأساسية true؛ هذا ليس إذن inference. فحص inventory توقف بـHTTP401 عند byok_configuration لأن واجهة BYOK تتطلب Management key.
 
 أضيف اعتماد خادمي منفصل اختياري باسم OPENROUTER_MANAGEMENT_READ_KEY؛ يتحقق من is_management_key عبرGET/key ويستعمله فقط لقراءةGET/byok. لا يمرر مفتاح الإدارة إلى inference أو pricing أو الردود أو الكتابات. الاختبارات المستهدفة27/27PASS؛ لا طلب مدفوع. ينبغي إدخال Management Key من مستوىRead only كـSecret فيPreviewالموحد فقط، لا مفتاحRead and write ولا APK أو Git. يجب استكمال عقد plugins والأسعار بعد القراءة؛ لم تُفتح بوابةPLUGIN_SETTINGS_UNVERIFIED ولم يُدّع اكتمالها.
+
+
+## استئناف بعد إضافة مفتاح القراءة
+
+أكد المالك إضافة المفتاح. أثبت فحصPreview أن BYOKلميعديعيد401، ووصلالحارسلفحصmodelmetadata. ميتاداتاOpenRouterالفعليةتعيدmax_prompt_tokens=nullواسمmax_completion_tokensلبعضالمسارات؛صُححالمحلللاستعمالcontext_lengthالكاملحدًاأعلىمحافظًا،وللتعرفعلىتسميةحدالمخرجات. لمتُخفّضحدودالتكلفةأوتُستنتجtokensمنعددالحروف. الاختباراتالمستهدفة29/29PASS.
+
+تبقىحقولالرسومالإضافيةrequest/imageغيرمصرحبهابصفرصراحةفيالـendpointالفعلية،وتوجدرسومweb_searchوcacheفيبعضالمسارات. لايفترضالغيابصفرًاولايفتحPLUGINS_SETTINGS_UNVERIFIED. يظلالإرسالالمدفوعمحظورًاحتىاستكمالدليلتسعيروفعالياتإضافاتقابلللاستخدامفيالحارس،بدونرفعالسقفأوتجاوزالحماية. مصدرالأسعارالفعليةGET/api/v1/models/openai/gpt-4.1-mini/endpointsوGET/api/v1/models،قراءاتعامةدونمفتاح. لاطلبمفاتيحإضافيةمنالمالكلهذهالمطابقةالبرمجية.
