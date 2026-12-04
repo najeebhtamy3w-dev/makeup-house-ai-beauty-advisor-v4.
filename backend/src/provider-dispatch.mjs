@@ -1,3 +1,4 @@
+import {testWindowAllowsProvider} from './provider-test-window.mjs';
 import {verifyProviderRequestBudget} from './provider-request-budget.mjs';
 
 const chat='https://openrouter.ai/api/v1/chat/completions';
@@ -15,7 +16,7 @@ export class ProviderDispatchBlocked extends Error {
 
 // Only the production handlers construct this transport. Injected transports
 // on the handlers are internal seams for offline tests, never request inputs.
-export function guardedProviderTransport(env,{cap,authorize,fetcher=fetch}){
+export function guardedProviderTransport(env,{cap,authorize,fetcher=fetch,onReceipt}){
  let consumed=0,pending=false;
  return async (url,options)=>{
   if(!isBillableEndpoint(url))return fetcher(url,options);
@@ -33,6 +34,7 @@ export function guardedProviderTransport(env,{cap,authorize,fetcher=fetch}){
    plan=await verifyProviderRequestBudget(env,request,{reservedMicro:cap-consumed,fetcher});
    if(!plan.paidCallAllowed)throw new ProviderDispatchBlocked(plan.blockedReason);
    if(await authorize()!==true)throw new ProviderDispatchBlocked('AUTHORIZATION_CHANGED');
+   if(!await testWindowAllowsProvider(env))throw new ProviderDispatchBlocked('TEST_WINDOW_CLOSED');
   }catch(error){
    if(error instanceof ProviderDispatchBlocked)throw error;
    throw new ProviderDispatchBlocked(error.code??'PROVIDER_PREFLIGHT_UNAVAILABLE');
@@ -44,6 +46,7 @@ export function guardedProviderTransport(env,{cap,authorize,fetcher=fetch}){
   const cost=data?.usage?.cost;
   const micro=typeof cost==='number'&&cost>=0?Math.ceil(cost*1000000):NaN;
   if(!data||data.error||!Number.isSafeInteger(micro)||micro>plan.worstCaseMicro)throw Error('Unverified provider charge');
+  if(onReceipt){const names=data.choices?.[0]?.message?.tool_calls?.map(c=>c.function?.name)??[];const allowed=plan.proposedBody.tools?.map(t=>t.function.name)??[];onReceipt({generationId:typeof data.id==='string'&&/^gen-[A-Za-z0-9_-]{1,160}$/.test(data.id)?data.id:null,model:data.model===env.OPENROUTER_MODEL?data.model:'unexpected',costMicro:micro,promptTokens:Number.isSafeInteger(data.usage?.prompt_tokens)?data.usage.prompt_tokens:null,completionTokens:Number.isSafeInteger(data.usage?.completion_tokens)?data.usage.completion_tokens:null,toolNames:names.filter(n=>allowed.includes(n))});}
   consumed+=micro;
   pending=false;
   return response;

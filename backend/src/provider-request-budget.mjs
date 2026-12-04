@@ -1,3 +1,4 @@
+import {disabledTestPlugins,testWindowAllowsProvider,testWindowRecord} from './provider-test-window.mjs';
 // Server-only, read-only preflight. This module NEVER generates, reserves funds,
 // changes provider limits, or substitutes character counts for tokenization.
 // Integration MUST use returned body verbatim, reserve worstCaseMicro atomically,
@@ -59,9 +60,9 @@ function prepare(request,model){
 /** Throws a sanitized BudgetPreflightError; no caller boolean can authorize it.
  * reservedMicro is the caller's EXISTING atomic D1 reservation, not remaining
  * funds. maxCalls reserves a full-context bound for EACH potential tool round.
- * proposedBody is a cost plan only. paidCallAllowed remains false until an
- * official effective-plugin settings contract can rule out enforced paid plugins.
- * Do not enable generation based on worstCaseMicro or an owner-supplied flag.
+ * proposedBody is a cost plan only. paidCallAllowed requires the expiring owner-approved administrative record,
+ * an exact key/origin/model and synthetic manager scope. Cost metadata alone
+ * or any client-supplied flag never authorizes generation.
  */
 export async function verifyProviderRequestBudget(env,request,{reservedMicro,maxCalls=1,fetcher=fetch}={}){
  if(!env?.OPENROUTER_API_KEY||typeof env.OPENROUTER_MODEL!=='string'||!/^\w[\w.-]*\/[\w.-]+$/.test(env.OPENROUTER_MODEL))fail('PROVIDER_CONFIGURATION_UNVERIFIED');
@@ -126,5 +127,7 @@ export async function verifyProviderRequestBudget(env,request,{reservedMicro,max
  const worst=one*BigInt(maxCalls);
  if(worst>BigInt(reservedMicro)||worst>BigInt(remaining))fail('WORST_CASE_EXCEEDS_BUDGET');
  body.provider={only:[...new Set(tags)],allow_fallbacks:false,require_parameters:true,data_collection:'deny',max_price:{prompt:promptCap,completion:completionCap,request:'0',image:'0'}};
- return {paidCallAllowed:false,blockedReason:'PLUGIN_SETTINGS_UNVERIFIED',proposedBody:body,worstCaseMicro:Number(worst),perCallWorstCaseMicro:Number(one),promptTokenBound:promptTokens,maxCalls,keyRemainingMicro:remaining,verifiedAt:Date.now(),boundMethod:'full_endpoint_prompt_limit',limitations:['Read-only metadata is not a provider-side funds reservation.','Recheck before every call; never automatically retry uncertain paid calls.','Images, BYOK, nonzero ancillary pricing and unverified metadata are blocked.','Full-context bounds may exceed small request reservations.','Account-level enforced plugins can add unbounded calls/fees; no documented metadata proof is available, so this plan cannot authorize generation.']};
+ const approved=await testWindowAllowsProvider(env);
+ if(approved)body.plugins=disabledTestPlugins.map(p=>({...p}));
+ return {paidCallAllowed:approved,blockedReason:approved?null:'PLUGIN_SETTINGS_UNVERIFIED',testWindowExpiresAt:approved?testWindowRecord.expiresAt:null,proposedBody:body,worstCaseMicro:Number(worst),perCallWorstCaseMicro:Number(one),promptTokenBound:promptTokens,maxCalls,keyRemainingMicro:remaining,verifiedAt:Date.now(),boundMethod:'full_endpoint_prompt_limit',limitations:['Read-only metadata is not a provider-side funds reservation.','Recheck before every call; never automatically retry uncertain paid calls.','Images, BYOK, nonzero ancillary pricing and unverified metadata are blocked.','Full-context bounds may exceed small request reservations.',approved?'Temporary owner-approved administrative plugin observation; expiry and exact synthetic scope are enforced.':'No current scoped administrative plugin verification; generation remains blocked.']};
 }

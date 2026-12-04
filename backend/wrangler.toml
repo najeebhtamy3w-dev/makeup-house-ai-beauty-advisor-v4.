@@ -25,7 +25,8 @@ bucket_name = "mh-beauty-v4-images"
 
 # Isolated preview database; never import production bindings.
 [previews.vars]
-AI_ENABLED = "false"
+AI_ENABLED = "true"
+AI_TEST_WINDOW_ID = "v23-20261204-0445"
 AI_PROVIDER = "openrouter"
 OPENROUTER_MODEL = "openai/gpt-4.1-mini"
 # Conservative reservation, not expenditure; total owner budget remains USD1.

@@ -7,8 +7,8 @@ export async function handleBudgetStatus(request,env,staff,url,fetcher=fetch){
  if(staff.role!=='manager')return json({error:'Forbidden'},403);
  if(request.method!=='GET')return json({error:'Method not allowed'},405);
  try{
- const plan=await verifyProviderRequestBudget(env,{instructions:'Read-only request-budget inspection; no generation.',input:'',maxOutputTokens:512},{reservedMicro:Number(env.AI_REQUEST_RESERVE_MICRO),maxCalls:env.AI_AGENT_TOOLS_ENABLED==='true'?2:1,fetcher});
- return json({status:'BLOCKED',paidCallAllowed:false,reason:plan.blockedReason,worstCaseMicro:plan.worstCaseMicro,perCallWorstCaseMicro:plan.perCallWorstCaseMicro,promptTokenBound:plan.promptTokenBound,maxCalls:plan.maxCalls,limitations:plan.limitations});
+ const plan=await verifyProviderRequestBudget({...env,AI_RUNTIME_TEST_SCOPE:true},{instructions:'Read-only request-budget inspection; no generation.',input:'',maxOutputTokens:512},{reservedMicro:Number(env.AI_REQUEST_RESERVE_MICRO),maxCalls:env.AI_AGENT_TOOLS_ENABLED==='true'?2:1,fetcher});
+ return json({status:plan.paidCallAllowed?'READY_FOR_SCOPED_TEST':'BLOCKED',paidCallAllowed:plan.paidCallAllowed,testWindowExpiresAt:plan.testWindowExpiresAt,reason:plan.blockedReason,worstCaseMicro:plan.worstCaseMicro,perCallWorstCaseMicro:plan.perCallWorstCaseMicro,promptTokenBound:plan.promptTokenBound,maxCalls:plan.maxCalls,limitations:plan.limitations});
  }catch(error){return json({status:'BLOCKED',paidCallAllowed:false,reason:error instanceof BudgetPreflightError?error.code:'PROVIDER_BUDGET_INSPECTION_UNAVAILABLE',providerStatus:error instanceof BudgetPreflightError?error.providerStatus:null,operation:error instanceof BudgetPreflightError?error.operation:null,transportError:error instanceof BudgetPreflightError?error.transportError:null,transportReason:error instanceof BudgetPreflightError?error.transportReason:null,limitation:'Read-only diagnostics; this response does not authorize or execute paid inference.'});}
  }
  if(url.pathname!=='/v1/runtime/ai-budget')return null;

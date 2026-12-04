@@ -33,7 +33,7 @@ export default {async fetch(request,env){
  try{
  const url=new URL(request.url);
  if(url.pathname==='/health'&&request.method==='GET')return json({status:'ok',version:'4.0-dev'});
- env={...env,DB:withDirectChanges(env.DB)};
+ env={...env,AI_RUNTIME_ORIGIN:url.origin,DB:withDirectChanges(env.DB)};
  const publicAuth=await handlePasswordAuth(request,env,url);if(publicAuth)return publicAuth;
  const bootstrap=await handleBootstrap(request,env,url);if(bootstrap)return bootstrap;
  const staff=await authenticate(request,env.DB);
