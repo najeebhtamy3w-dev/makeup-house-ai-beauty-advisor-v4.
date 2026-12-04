@@ -116,8 +116,12 @@ test('outstanding reservations from a previous month constrain concurrent lifeti
 
 test('malformed runtime credential is identified without network dispatch or secret disclosure',async()=>{
  let calls=0;
- for(const value of ['runtime secret','runtime\nsecret','runtime\rsecret']){
+ for(const value of ['runtime secret','runtime\nsecret','runtime\rsecret','مفتاح']){
   await assert.rejects(()=>verifyProviderRequestBudget({...env,OPENROUTER_API_KEY:value},request,{reservedMicro:100000,fetcher:async()=>{calls++;throw Error('must not dispatch');}}),e=>e.code==='PROVIDER_CREDENTIAL_FORMAT_INVALID'&&!e.message.includes(value));
  }
  assert.equal(calls,0);
+});
+
+test('non-JSON successful provider response is diagnosed without copying its body',async()=>{
+ await assert.rejects(()=>verifyProviderRequestBudget(env,request,{reservedMicro:100000,fetcher:async()=>new Response('<html>upstream-private-content</html>',{status:200})}),e=>e.code==='PROVIDER_METADATA_INVALID_RESPONSE'&&e.providerStatus===200&&e.operation==='key_metadata'&&!e.message.includes('upstream-private-content'));
 });

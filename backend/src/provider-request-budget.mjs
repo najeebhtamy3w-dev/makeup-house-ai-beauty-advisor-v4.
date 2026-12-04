@@ -35,8 +35,8 @@ async function read(path,key,fetcher){
  try{
  const r=await fetcher('https://openrouter.ai/api/v1/'+path,{method:'GET',headers:{Authorization:'Bearer '+key},redirect:'error',signal:AbortSignal.timeout(10000)});
  if(!r.ok)fail('PROVIDER_METADATA_UNAVAILABLE',{status:r.status,operation:path==='key'?'key_metadata':path.startsWith('byok?')?'byok_configuration':'model_endpoints'});
- return await r.json();
- }catch(error){if(error instanceof BudgetPreflightError)throw error;fail('PROVIDER_METADATA_UNAVAILABLE');}
+ try{return await r.json();}catch{fail('PROVIDER_METADATA_INVALID_RESPONSE',{status:r.status,operation:path==='key'?'key_metadata':path.startsWith('byok?')?'byok_configuration':'model_endpoints'});}
+ }catch(error){if(error instanceof BudgetPreflightError)throw error;fail('PROVIDER_METADATA_UNAVAILABLE',{operation:path==='key'?'key_metadata':path.startsWith('byok?')?'byok_configuration':'model_endpoints'});}
 }
 function prepare(request,model){
  if(!request||Object.keys(request).some(k=>!['instructions','input','maxOutputTokens','tools','toolChoice','toolMessages','imageInputs'].includes(k)))fail('REQUEST_UNSUPPORTED');
@@ -63,7 +63,7 @@ export async function verifyProviderRequestBudget(env,request,{reservedMicro,max
  if(!env?.OPENROUTER_API_KEY||typeof env.OPENROUTER_MODEL!=='string'||!/^\w[\w.-]*\/[\w.-]+$/.test(env.OPENROUTER_MODEL))fail('PROVIDER_CONFIGURATION_UNVERIFIED');
  if(!integer(reservedMicro,1,CEILING)||!integer(maxCalls,1,4))fail('LOCAL_RESERVATION_UNVERIFIED');
  // Invalid header characters must be distinguished without exposing any secret.
- if(/[\s\u0000-\u001f\u007f]/.test(env.OPENROUTER_API_KEY))fail('PROVIDER_CREDENTIAL_FORMAT_INVALID');
+ if(typeof env.OPENROUTER_API_KEY!=='string'||/[^\x21-\x7e]/.test(env.OPENROUTER_API_KEY))fail('PROVIDER_CREDENTIAL_FORMAT_INVALID');
  const model=env.OPENROUTER_MODEL,body=prepare(request,model);
  const key=(await read('key',env.OPENROUTER_API_KEY,fetcher))?.data;
  if(!key||key.limit_reset!==null||key.include_byok_in_limit!==true)fail('KEY_BUDGET_UNVERIFIED');

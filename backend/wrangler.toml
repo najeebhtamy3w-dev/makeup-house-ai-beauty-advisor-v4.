@@ -42,5 +42,10 @@ database_name = "mh-beauty-v4-test-db"
 database_id = "e440936e-79f2-4656-9f1e-1465f504d1b8"
 migrations_dir = "migrations"
 
+# Dedicated private test storage. Never bind the production image bucket here.
+[[previews.r2_buckets]]
+binding = "IMAGES"
+bucket_name = "mh-beauty-v4-preview-images"
+
 [build]
 command = "node scripts/preview-build.mjs"
