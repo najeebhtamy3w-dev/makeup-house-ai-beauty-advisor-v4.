@@ -1,0 +1,33 @@
+{
+  "budgetStatus": 200,
+  "budget": {
+    "requestReserveMicro": 900000,
+    "local": {
+      "month": "2026-12",
+      "limitMicro": 1000000,
+      "spentMicro": 0,
+      "reservedMicro": 0,
+      "remainingMicro": 1000000
+    },
+    "provider": {
+      "limitMicro": 1000000,
+      "remainingMicro": 1000000,
+      "usageMicro": 0,
+      "reset": null,
+      "includesByok": true
+    },
+    "providerLimitVerified": true,
+    "testBudgetEligible": true,
+    "limitation": "Eligibility checks configured caps only; it does not reserve provider funds or prove real AI quality. Shared-key concurrency, per-request worst-case bounds and BYOK require separate enforcement."
+  },
+  "dispatch": {
+    "status": "BLOCKED",
+    "paidCallAllowed": false,
+    "reason": "PROVIDER_METADATA_UNAVAILABLE",
+    "providerStatus": 401,
+    "operation": "key_metadata",
+    "transportError": null,
+    "transportReason": null,
+    "limitation": "Read-only diagnostics; this response does not authorize or execute paid inference."
+  }
+}

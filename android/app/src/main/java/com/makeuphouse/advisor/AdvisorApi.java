@@ -15,7 +15,7 @@ final class AdvisorApi {
  }
  private static String checkedBase(String base){
   URI u=URI.create(base);
-  if(!"https".equals(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null||u.getQuery()!=null||u.getFragment()!=null||u.getPort()!=-1||!(u.getPath().isEmpty()||u.getPath().equals("/"))||!u.getHost().equals("integration-r2-private-images-makeup-house-ai-beauty-advisor-v4.najeeb-htamy3w.workers.dev"))throw new IllegalArgumentException("Invalid test server");
+  if(!"https".equals(u.getScheme())||u.getHost()==null||u.getUserInfo()!=null||u.getQuery()!=null||u.getFragment()!=null||u.getPort()!=-1||!(u.getPath().isEmpty()||u.getPath().equals("/"))||!u.getHost().equals("integration-unified-v4-remedi-makeup-house-ai-beauty-advisor-v4.najeeb-htamy3w.workers.dev"))throw new IllegalArgumentException("Invalid test server");
   return "https://"+u.getHost();
  }
  static final class ApiException extends IOException {

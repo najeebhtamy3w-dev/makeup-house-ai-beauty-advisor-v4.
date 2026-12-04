@@ -14,7 +14,7 @@ import {disabledTestPlugins,testWindowAllowsProvider,testWindowRecord} from './p
 const CEILING=1000000, SCALE=10n**18n;
 const fail=(code,details)=>{throw new BudgetPreflightError(code,details);};
 export class BudgetPreflightError extends Error{
- constructor(code,details={}){super(code);this.name='BudgetPreflightError';this.code=code;this.providerStatus=Number.isInteger(details.status)&&details.status>=100&&details.status<=599?details.status:null;this.operation=['key_metadata','byok_configuration','model_endpoints'].includes(details.operation)?details.operation:null;this.transportError=['TypeError','AbortError','TimeoutError','Error'].includes(details.transportError)?details.transportError:null;this.transportReason=['TIMEOUT_API_UNAVAILABLE','HEADER_REJECTED','REDIRECT_REJECTED','ILLEGAL_INVOCATION','NETWORK_FETCH_FAILED'].includes(details.transportReason)?details.transportReason:null;}
+ constructor(code,details={}){super(code);this.name='BudgetPreflightError';this.code=code;this.providerStatus=Number.isInteger(details.status)&&details.status>=100&&details.status<=599?details.status:null;this.operation=['key_metadata','management_identity','byok_configuration','model_endpoints'].includes(details.operation)?details.operation:null;this.transportError=['TypeError','AbortError','TimeoutError','Error'].includes(details.transportError)?details.transportError:null;this.transportReason=['TIMEOUT_API_UNAVAILABLE','HEADER_REJECTED','REDIRECT_REJECTED','ILLEGAL_INVOCATION','NETWORK_FETCH_FAILED'].includes(details.transportReason)?details.transportReason:null;}
 }
 const integer=(n,min=1,max=Number.MAX_SAFE_INTEGER)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 function decimal(value){
@@ -36,12 +36,12 @@ function priceCap(n){
  if(decimal(String(value))<n*1000000n)fail('PRICING_UNVERIFIED');
  return String(value);
 }
-async function read(path,key,fetcher){
+async function read(path,key,fetcher,operationOverride){
  try{
  const r=await fetcher('https://openrouter.ai/api/v1/'+path,{method:'GET',headers:{Authorization:'Bearer '+key},redirect:'error',signal:AbortSignal.timeout(10000)});
- if(!r.ok)fail('PROVIDER_METADATA_UNAVAILABLE',{status:r.status,operation:path==='key'?'key_metadata':path.startsWith('byok?')?'byok_configuration':'model_endpoints'});
- try{return await r.json();}catch{fail('PROVIDER_METADATA_INVALID_RESPONSE',{status:r.status,operation:path==='key'?'key_metadata':path.startsWith('byok?')?'byok_configuration':'model_endpoints'});}
- }catch(error){if(error instanceof BudgetPreflightError)throw error;const message=typeof error?.message==='string'?error.message:'';const transportReason=/AbortSignal\.timeout/.test(message)?'TIMEOUT_API_UNAVAILABLE':/header/i.test(message)?'HEADER_REJECTED':/redirect/i.test(message)?'REDIRECT_REJECTED':/illegal invocation/i.test(message)?'ILLEGAL_INVOCATION':/fetch failed/i.test(message)?'NETWORK_FETCH_FAILED':null;fail('PROVIDER_METADATA_UNAVAILABLE',{operation:path==='key'?'key_metadata':path.startsWith('byok?')?'byok_configuration':'model_endpoints',transportError:error?.name,transportReason});}
+ if(!r.ok)fail('PROVIDER_METADATA_UNAVAILABLE',{status:r.status,operation:operationOverride??(path==='key'?'key_metadata':path.startsWith('byok?')?'byok_configuration':'model_endpoints')});
+ try{return await r.json();}catch{fail('PROVIDER_METADATA_INVALID_RESPONSE',{status:r.status,operation:operationOverride??(path==='key'?'key_metadata':path.startsWith('byok?')?'byok_configuration':'model_endpoints')});}
+ }catch(error){if(error instanceof BudgetPreflightError)throw error;const message=typeof error?.message==='string'?error.message:'';const transportReason=/AbortSignal\.timeout/.test(message)?'TIMEOUT_API_UNAVAILABLE':/header/i.test(message)?'HEADER_REJECTED':/redirect/i.test(message)?'REDIRECT_REJECTED':/illegal invocation/i.test(message)?'ILLEGAL_INVOCATION':/fetch failed/i.test(message)?'NETWORK_FETCH_FAILED':null;fail('PROVIDER_METADATA_UNAVAILABLE',{operation:operationOverride??(path==='key'?'key_metadata':path.startsWith('byok?')?'byok_configuration':'model_endpoints'),transportError:error?.name,transportReason});}
 }
 function prepare(request,model){
  if(!request||Object.keys(request).some(k=>!['instructions','input','maxOutputTokens','tools','toolChoice','toolMessages','imageInputs'].includes(k)))fail('REQUEST_UNSUPPORTED');
@@ -84,7 +84,7 @@ export async function verifyProviderRequestBudget(env,request,{reservedMicro,max
  if(env.OPENROUTER_MANAGEMENT_READ_KEY!==undefined){
   const candidate=env.OPENROUTER_MANAGEMENT_READ_KEY;
   if(typeof candidate!=='string'||candidate.length<16||candidate.length>2048||/[^\x21-\x7e]/.test(candidate))fail('PROVIDER_MANAGEMENT_CREDENTIAL_UNVERIFIED');
-  const management=(await read('key',candidate,fetcher))?.data;
+  const management=(await read('key',candidate,fetcher,'management_identity'))?.data;
   if(management?.is_management_key!==true)fail('PROVIDER_MANAGEMENT_CREDENTIAL_UNVERIFIED');
   inventoryKey=candidate;
  }

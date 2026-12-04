@@ -177,3 +177,9 @@ test('fractional wire caps round up and reject unknown fees and cache premiums',
   await rejects(()=>run({endpoint:{pricing:{prompt:'0.0000004',completion:'0.0000016',...extra}}}),'PRICING_UNVERIFIED');
  }
 });
+
+test('expired management credential is distinguished from the working inference key without revealing either credential',async()=>{
+ const f=fixture();
+ await assert.rejects(()=>verifyProviderRequestBudget({...env,OPENROUTER_MANAGEMENT_READ_KEY:'expired-management-test'},request,{reservedMicro:100000,fetcher:async(url,options)=>options.headers.Authorization==='Bearer expired-management-test'?new Response('private provider text',{status:401}):f.fetcher(url,options)}),e=>e.code==='PROVIDER_METADATA_UNAVAILABLE'&&e.operation==='management_identity'&&e.providerStatus===401&&!JSON.stringify(e).includes('expired-management-test')&&!JSON.stringify(e).includes('private provider text'));
+ assert.equal(f.calls.length,1);
+});

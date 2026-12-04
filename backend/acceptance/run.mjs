@@ -1,6 +1,6 @@
 import {writeFile} from 'node:fs/promises';
 import {acceptanceScenarios} from './scenarios.mjs';
-const base='https://integration-r2-private-images-makeup-house-ai-beauty-advisor-v4.najeeb-htamy3w.workers.dev';
+const base='https://integration-unified-v4-remedi-makeup-house-ai-beauty-advisor-v4.najeeb-htamy3w.workers.dev';
 const token=process.env.MH_ACCEPTANCE_SESSION;
 const execute=process.argv.includes('--execute');
 async function request(path,body){

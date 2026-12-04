@@ -1,0 +1,34 @@
+✔ reads only exact authenticated metadata paths, full-context cost and transport ceilings; does not authorize paid generation (7.57475ms)
+✔ uses highest context and rates across endpoint variants, never cheapest catalog price (1.468092ms)
+✔ blocks entire multi-call plan before generation if reservation or provider remaining is insufficient (4.731758ms)
+✔ rejects unverified, recurring, excessive or inconsistent provider budgets (2.836153ms)
+✔ blocks unknown workspace, any BYOK and incomplete inventory; no zero-usage bypass (1.581703ms)
+✔ images, embedded image transcripts and server tools cannot pass text-only bounds (0.760947ms)
+✔ refuses missing/unknown/nonzero ancillary or malformed pricing without rounding down (2.338253ms)
+✔ refuses wrong model, missing limits, unsupported output/tool bounds and model aliases (4.343053ms)
+✔ bounds cover all tool schema and tool transcript, not merely user text (1.134189ms)
+✔ rejects unbounded call counts and local reservations before metadata; no true flag bypass (0.541295ms)
+✔ upstream HTTP/network failures are sanitized; no paid retry or raw upstream body (0.652733ms)
+✔ copies the exact request before asynchronous metadata reads (0.449778ms)
+✔ manager request-budget inspection is wired, read-only and sanitized when blocked (2.829392ms)
+✔ provider metadata HTTP status is diagnostic-only and never echoes error bodies or secrets (0.475526ms)
+✔ actual generation transport checks the wire request and blocks every unverified paid route (3.06677ms)
+✔ outstanding reservations from a previous month constrain concurrent lifetime admission (12.736507ms)
+✔ malformed runtime credential is identified without network dispatch or secret disclosure (0.310818ms)
+✔ non-JSON successful provider response is diagnosed without copying its body (0.440644ms)
+✔ transport diagnostics expose bounded categories only, never provider messages (0.486963ms)
+✔ server-only management read credential is restricted to identity and BYOK GET metadata (0.824583ms)
+✔ ordinary inference key cannot masquerade as management credential (0.427043ms)
+✔ nullable prompt ceiling uses the entire context and recognizes advertised completion-limit spelling (0.421616ms)
+✔ actual text metadata shape remains blocked if its full-context reserve is insufficient (0.38551ms)
+✔ current text-only pricing yields a bounded plan, still blocked on effective plugin settings (2.491764ms)
+✔ fractional wire caps round up and reject unknown fees and cache premiums (1.33448ms)
+✔ expired management credential is distinguished from the working inference key without revealing either credential (0.436718ms)
+ℹ tests 26
+ℹ suites 0
+ℹ pass 26
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 206.090101

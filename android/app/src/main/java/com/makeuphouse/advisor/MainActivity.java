@@ -13,7 +13,7 @@ import java.util.concurrent.*;
 import org.json.*;
 
 public final class MainActivity extends Activity {
- private static final String BASE="https://integration-r2-private-images-makeup-house-ai-beauty-advisor-v4.najeeb-htamy3w.workers.dev";
+ private static final String BASE="https://integration-unified-v4-remedi-makeup-house-ai-beauty-advisor-v4.najeeb-htamy3w.workers.dev";
  private final ExecutorService io=Executors.newSingleThreadExecutor();
  private volatile AdvisorApi api; private volatile SessionState sessionState; private volatile boolean sessionPersistenceFailed; private AuthScreen auth; private SessionStore sessions; private InventoryScreen inventory; private OutboxScreen outbox; private RoutinesScreen routines;private CustomerMemoryScreen customerMemory;private CustomerProfileScreen customerProfiles;private KnowledgeCache knowledge;private OfflineKnowledgeScreen offline;private volatile long offlineExpiry,offlineRevision=-1; private VisionScreen vision; private ProductImportScreen productImport;
  private static final int PICK_PRODUCT_XLSX=4104;private boolean awaitingProductImport;private int productImportGeneration;
