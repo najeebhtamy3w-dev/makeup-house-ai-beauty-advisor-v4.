@@ -8,13 +8,15 @@ export function testWindowCurrent(env,record=providerTestWindow,now=Date.now()){
  return record.authority==='OWNER_V2.3'&&record.enabled===true&&Number.isFinite(observed)&&Number.isFinite(expires)&&now>=observed&&now<expires&&expires-observed<=3600000&&env.AI_TEST_WINDOW_ID===record.id&&env.AI_RUNTIME_ORIGIN===record.origin&&env.OPENROUTER_MODEL===record.model&&record.plugins?.length===4&&disabledTestPlugins.every(p=>record.plugins.some(x=>x.id===p.id&&x.preventOverrides===false&&(x.id==='web'||x.id==='file-parser'||x.enabled===false)));
 }
 export async function testWindowAllowsInput(env,staff,input,record=providerTestWindow){
- if(!testWindowCurrent(env,record)||staff.role!=='manager'||staff.id!==record.staffId||!input||typeof input.question!=='string')return false;
+ const general=Array.isArray(record.generalStaffIds)&&record.generalStaffIds.includes(staff.id);
+ if(!testWindowCurrent(env,record)||staff.role!=='manager'||(!general&&staff.id!==record.staffId)||!input||typeof input.question!=='string')return false;
+ if(general&&input.customerId!=null)return false;
  if(input.customerId!=null&&!record.syntheticCustomerIds.includes(input.customerId))return false;
  if(input.productIds?.some(id=>!record.syntheticProductIds.includes(id))||input.visionProposalId!==undefined)return false;
  // A user cannot label arbitrary personal data as a test. Exact synthetic
  // prompts only; do not inherit an existing real consultation/customer.
  if(input.consultationId!==undefined&&!/^v23-[a-f0-9-]{36}$/.test(input.consultationId))return false;
- return record.questionHashes.includes(await sha256(input.question));
+ return general||record.questionHashes.includes(await sha256(input.question));
 }
 export async function testWindowAllowsProvider(env,record=providerTestWindow){
  return testWindowCurrent(env,record)&&env.AI_RUNTIME_TEST_SCOPE===true&&await sha256(env.OPENROUTER_API_KEY??'')===record.keyHash;

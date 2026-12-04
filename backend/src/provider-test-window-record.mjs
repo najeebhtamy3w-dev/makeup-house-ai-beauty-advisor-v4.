@@ -1,9 +1,9 @@
 export const providerTestWindow={
-  "id": "v27-20261204-1000",
+  "id": "general-20261204-1144",
   "authority": "OWNER_V2.3",
   "enabled": true,
-  "observedAt": "2026-12-04T10:00:59Z",
-  "expiresAt": "2026-12-04T11:00:59Z",
+  "observedAt": "2026-12-04T11:44:15Z",
+  "expiresAt": "2026-12-04T12:44:15Z",
   "origin": "https://integration-unified-v4-remedi-makeup-house-ai-beauty-advisor-v4.najeeb-htamy3w.workers.dev",
   "model": "openai/gpt-4.1-mini",
   "keyHash": "f547fb2f9b743c9fc7fc6da65accced262d45af8fd33adbc0b49dcb0497bbee1",
@@ -149,5 +149,8 @@ export const providerTestWindow={
     "0324115c31be576c60bb42966527f99fe86c0d958f96b877f07a41fb7652ca0f"
   ],
   "smokeQuestionHash": "4752079bca3541226db434680c17e9833923dfd66ebd10f927213418357ad10a",
-  "workspaceId": "9aa3f867-e81d-5af3-b13e-9f6b1c347607"
+  "workspaceId": "9aa3f867-e81d-5af3-b13e-9f6b1c347607",
+  "generalStaffIds": [
+    "dev33-d721309a-b9e6-48f3-95de-b1a06a339c34"
+  ]
 };

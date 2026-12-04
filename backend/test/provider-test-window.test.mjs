@@ -42,3 +42,15 @@ test('scoped failure diagnostics never expose arbitrary provider, database or cr
  assert.equal(scopedTestFailureCode(Error('Incomplete router response')),'MODEL_OUTPUT_INCOMPLETE');
  for(const value of ['private secret',undefined,'D1_ERROR private customer text','constructor','toString'])assert.equal(scopedTestFailureCode({message:value}),'INTERNAL_OPERATION_FAILED');
 });
+test('owner-approved general test account accepts free-text questions without a customer while retaining isolation and expiry',async()=>{
+ const s={id:'dev33-synthetic',role:'manager'},r={...record,generalStaffIds:[s.id]};
+ for(const question of ['بشرتي حساسة ومش عارف إيش أعمل لها.','بشرتي دهنية أشتي لها كريم ترطيب.'])assert.equal(await testWindowAllowsInput(env,s,{question,productIds:[]},r),true);
+ assert.equal(await testWindowAllowsInput(env,s,{question:'general',customerId:'another-customer'},r),false);
+ assert.equal(await testWindowAllowsInput(env,{...s,id:'unknown'},{question:'general'},r),false);
+ assert.equal(await testWindowAllowsInput(env,s,{question:'general'},{...r,expiresAt:'2000-01-01'}),false);
+});
+test('expired test approval is a budget gate, not a customer-consent error; no provider dispatch',async()=>{
+ const {handleAdvisor}=await import('../src/advisor.mjs');const e={AI_ENABLED:'true',AI_PROVIDER:'openrouter',OPENROUTER_API_KEY:'synthetic',OPENROUTER_MODEL:'openai/gpt-4.1-mini',AI_REQUEST_RESERVE_MICRO:'900000',AI_TEST_WINDOW_ID:'unapproved',AI_RUNTIME_ORIGIN:'https://test.invalid'};
+ const response=await handleAdvisor(new Request('https://test.invalid/v1/advisor',{method:'POST',body:JSON.stringify({question:'general'})}),e,{role:'manager',id:'dev33-synthetic'},()=>{assert.fail('must not dispatch');});
+ assert.equal(response.status,429);assert.equal((await response.json()).code,'AI_TEST_AUTHORIZATION_UNAVAILABLE');
+});

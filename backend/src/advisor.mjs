@@ -1,4 +1,4 @@
-import {testWindowAllowsInput,testWindowRecord,sha256,scopedTestFailureCode} from './provider-test-window.mjs';
+import {testWindowAllowsInput,testWindowCurrent,testWindowRecord,sha256,scopedTestFailureCode} from './provider-test-window.mjs';
 import {guardedProviderTransport,lifetimeBudgetCondition,ProviderDispatchBlocked} from './provider-dispatch.mjs';
 import {assessCosmeticContext} from './cosmetic-context-assessment.mjs';
 import {confirmedVisionIdentity,checkVisionGuard} from './vision-consultation.mjs';
@@ -40,7 +40,8 @@ export async function handleAdvisor(request,env,staff,fetcher){
  let input;try{input=JSON.parse(raw)}catch{return json({error:'Invalid JSON'},400)}
  if(!input||typeof input!=='object'||Array.isArray(input))return json({error:'Invalid input'},400);
  const scopedTest=!!env.AI_TEST_WINDOW_ID;
- if(scopedTest&&!await testWindowAllowsInput(env,staff,input))return json({error:'Outside authorized synthetic test window'},403);
+ if(scopedTest&&!testWindowCurrent(env))return json({error:'AI test authorization expired or unavailable',code:'AI_TEST_AUTHORIZATION_UNAVAILABLE'},429);
+ if(scopedTest&&!await testWindowAllowsInput(env,staff,input))return json({error:'Outside authorized test scope',code:'AI_TEST_SCOPE_DENIED'},403);
  if(scopedTest)env={...env,AI_RUNTIME_TEST_SCOPE:true};
  if(typeof input.question!=='string'||!input.question.trim()||input.question.length>2000)return json({error:'Invalid question'},400);
  if(input.productIds!==undefined&&(!Array.isArray(input.productIds)||input.productIds.length>5||input.productIds.some(x=>typeof x!=='string'||! /^[A-Za-z0-9_-]{1,80}$/.test(x))))return json({error:'Invalid products'},400);
