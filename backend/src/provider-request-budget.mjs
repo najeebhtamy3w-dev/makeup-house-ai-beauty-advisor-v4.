@@ -62,6 +62,8 @@ function prepare(request,model){
 export async function verifyProviderRequestBudget(env,request,{reservedMicro,maxCalls=1,fetcher=fetch}={}){
  if(!env?.OPENROUTER_API_KEY||typeof env.OPENROUTER_MODEL!=='string'||!/^\w[\w.-]*\/[\w.-]+$/.test(env.OPENROUTER_MODEL))fail('PROVIDER_CONFIGURATION_UNVERIFIED');
  if(!integer(reservedMicro,1,CEILING)||!integer(maxCalls,1,4))fail('LOCAL_RESERVATION_UNVERIFIED');
+ // Invalid header characters must be distinguished without exposing any secret.
+ if(/[\s\u0000-\u001f\u007f]/.test(env.OPENROUTER_API_KEY))fail('PROVIDER_CREDENTIAL_FORMAT_INVALID');
  const model=env.OPENROUTER_MODEL,body=prepare(request,model);
  const key=(await read('key',env.OPENROUTER_API_KEY,fetcher))?.data;
  if(!key||key.limit_reset!==null||key.include_byok_in_limit!==true)fail('KEY_BUDGET_UNVERIFIED');

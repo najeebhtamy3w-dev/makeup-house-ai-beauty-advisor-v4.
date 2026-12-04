@@ -113,3 +113,11 @@ test('outstanding reservations from a previous month constrain concurrent lifeti
  assert.equal(results.reduce((sum,row)=>sum+row.changes,0),1);
  assert.equal(sqlite.prepare("SELECT status FROM ai_requests WHERE id='old'").get().status,'uncertain');
 });
+
+test('malformed runtime credential is identified without network dispatch or secret disclosure',async()=>{
+ let calls=0;
+ for(const value of ['runtime secret','runtime\nsecret','runtime\rsecret']){
+  await assert.rejects(()=>verifyProviderRequestBudget({...env,OPENROUTER_API_KEY:value},request,{reservedMicro:100000,fetcher:async()=>{calls++;throw Error('must not dispatch');}}),e=>e.code==='PROVIDER_CREDENTIAL_FORMAT_INVALID'&&!e.message.includes(value));
+ }
+ assert.equal(calls,0);
+});

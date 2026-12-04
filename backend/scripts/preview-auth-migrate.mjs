@@ -9,7 +9,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 
 export const PREVIEW_AUTH_TARGET=Object.freeze({
- branch:'integration/r2-private-images',accountId:'e48c4467f00d109f56710d25136bce85',
+ branch:'integration/unified-v4-remediation',accountId:'e48c4467f00d109f56710d25136bce85',
  databaseId:'e440936e-79f2-4656-9f1e-1465f504d1b8',databaseName:'mh-beauty-v4-test-db',
  productionDatabaseId:'562d2bf8-df4f-4a4f-aeb7-e945380b974d',migration:'0097_authentication.sql',
  migrationSha256:'3d14f2bd93eb9c52f1c6688e8c668125a9ecd52a71d922c3771c31d1cbf70dc8'
