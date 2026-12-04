@@ -51,7 +51,7 @@ public final class CameraCaptureActivity extends Activity implements LifecycleOw
  @NonNull @Override public Lifecycle getLifecycle(){return lifecycle;}
  @Override protected void onCreate(Bundle saved){
   super.onCreate(saved);lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE);
-  getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  if(BuildConfig.DEBUG)getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   setResult(RESULT_CANCELED);setContentView(R.layout.activity_camera_capture);
   preview=findViewById(R.id.camera_preview);status=findViewById(R.id.camera_status);
   capture=findViewById(R.id.camera_capture);torch=findViewById(R.id.camera_torch);
