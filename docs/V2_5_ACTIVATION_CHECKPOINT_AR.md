@@ -9,10 +9,10 @@
 
 ## موانع آنية
 1. صفحة جلسة OpenRouter المستعادة وصلت إلى handshake للمصادقة، ورفضت سياسة المتصفح إتاحة التحكم/المشاهدة. لم يحاول التنفيذ تجاوزها أو استخراج الجلسة. لذلك لم يتجدد الإثبات الإداري للإضافات. آخر نافذة انتهت 05:40 UTC ولا يصح تمديدها دون تحقق حالي.
-2. فحص الطلب المالي يعيد PROVIDER_METADATA_UNAVAILABLE، HTTP401، أثناء قراءة هوية المفتاح. مفتاح الاستدلال نجح في فحص ميزانية مجاور؛ التشخيص الأدق المضاف يحدد طلب الهوية الإداري بصورة منفصلة بعد النشر. لا يثبت 401 وحده هل المفتاح منتهي أو ملغى أو غير صحيح.
+2. فحص الطلب المالي يعيد PROVIDER_METADATA_UNAVAILABLE، HTTP401، أثناء قراءة هوية المفتاح. مفتاح الاستدلال نجح في فحص ميزانية مجاور؛ بعد نشر 63d0a17 ثبت الرفض في operation=management_identity تحديدًا بتاريخ 08:14:28 UTC؛ نجح فحص مفتاح الاستدلال قبل ذلك. لا يثبت 401 وحده هل المفتاح منتهي أو ملغى أو غير صحيح.
 
 ## المطلوب التالي
-- بعد نشر التشخيص، اقرأ /v1/runtime/ai-request-budget مرة واحدة لتحديد مصدر 401؛ لا تستدع النموذج.
+- اكتمل تشخيص مصدر 401. طلب من المالك تحديث مفتاح الإدارة Read only في Secret Preview فقط. بعد إبلاغه، افحص الهوية مرة واحدة؛ لا تستدع النموذج قبل تجديد تحقق الإضافات والنافذة.
 - إذا كان operation=management_identity، يلزم استعادة صلاحية OPENROUTER_MANAGEMENT_READ_KEY عبر Secret في Preview فقط؛ لا ترسل المفتاح في المحادثة ولا تضعه في Git، ولا تستخدم مفتاح كتابة لإجراء الاستدلال.
 - تحقق إداري حالي من Web Search وPDF Inputs وResponse Healing وPareto Router وPrevent overrides وBYOK، ثم سجل نافذة محدودة جديدة دون تجديد ميزانية الدولار.
 - استعد النص الاصطناعي عبر smokeQuestionHash المطابق في provider-test-window-record.mjs وسجل V2.3. لا تستبدل النص أو تضف بيانات حقيقية.
@@ -20,3 +20,8 @@
 - متابعة 50 سيناريو وفق السقف والبوابات السابقة؛ ملفات الذاكرة الاصطناعية غير مجهزة في نافذة V2.3، فلا تنسب نجاحها. لا APK قبل اجتياز بوابات القبول المعتمدة.
 
 لا استدعاء GPT مدفوع في هذه الجولة؛ لا زيادة للميزانية، ولا نشر Production، ولا تعديل بيانات العملاء.
+
+## تحقق النشر
+- Backend CI للـCommit 63d0a17: 590/590 PASS؛ 0 FAIL/SKIP/CANCEL. Run: https://github.com/najeebhtamy3w-dev/makeup-house-ai-beauty-advisor-v4./actions/runs/47295544020
+- Workers Builds check 144914528494: SUCCESS.
+- Android compile/resources/unit/Lint دون APK: SUCCESS، Run: https://github.com/najeebhtamy3w-dev/makeup-house-ai-beauty-advisor-v4./actions/runs/47295543965

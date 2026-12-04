@@ -1,0 +1,16 @@
+{
+  "checkedAt": "2026-12-04T08:14:28.808478+00:00",
+  "sourceCommit": "63d0a17c071096dcc3032fc8e302486c24d8a6ab",
+  "httpStatus": 200,
+  "dispatch": {
+    "status": "BLOCKED",
+    "paidCallAllowed": false,
+    "reason": "PROVIDER_METADATA_UNAVAILABLE",
+    "providerStatus": 401,
+    "operation": "management_identity",
+    "transportError": null,
+    "transportReason": null,
+    "limitation": "Read-only diagnostics; this response does not authorize or execute paid inference."
+  },
+  "paidCallsSent": 0
+}
