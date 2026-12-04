@@ -43,7 +43,14 @@ async function read(path,key,fetcher,operationOverride){
  try{return await r.json();}catch{fail('PROVIDER_METADATA_INVALID_RESPONSE',{status:r.status,operation:operationOverride??(path==='key'?'key_metadata':path.startsWith('byok?')?'byok_configuration':'model_endpoints')});}
  }catch(error){if(error instanceof BudgetPreflightError)throw error;const message=typeof error?.message==='string'?error.message:'';const transportReason=/AbortSignal\.timeout/.test(message)?'TIMEOUT_API_UNAVAILABLE':/header/i.test(message)?'HEADER_REJECTED':/redirect/i.test(message)?'REDIRECT_REJECTED':/illegal invocation/i.test(message)?'ILLEGAL_INVOCATION':/fetch failed/i.test(message)?'NETWORK_FETCH_FAILED':null;fail('PROVIDER_METADATA_UNAVAILABLE',{operation:operationOverride??(path==='key'?'key_metadata':path.startsWith('byok?')?'byok_configuration':'model_endpoints'),transportError:error?.name,transportReason});}
 }
-function prepare(request,model){
+function prepare(request,model,allowPlain=false){
+ if(request&&Object.hasOwn(request,'plainMessages')){
+  const messages=request.plainMessages;
+  if(!allowPlain||Object.keys(request).some(k=>!['plainMessages','maxOutputTokens'].includes(k)))fail('REQUEST_UNSUPPORTED');
+  if(!integer(request.maxOutputTokens,1,2048)||!Array.isArray(messages)||!messages.length||messages.length>13||messages.length%2!==1||JSON.stringify(messages).length>24000||messages.some((m,i)=>!m||Object.keys(m).some(k=>!['role','content'].includes(k))||m.role!==(i%2===0?'user':'assistant')||typeof m.content!=='string'||!m.content.trim()))fail('REQUEST_INVALID');
+  return JSON.parse(JSON.stringify({model,messages,max_tokens:request.maxOutputTokens,n:1,stream:false}));
+ }
+
  if(!request||Object.keys(request).some(k=>!['instructions','input','maxOutputTokens','tools','toolChoice','toolMessages','imageInputs'].includes(k)))fail('REQUEST_UNSUPPORTED');
  const {instructions,input,maxOutputTokens,tools=[],toolChoice='auto',toolMessages=[],imageInputs=[]}=request;
  if(!Array.isArray(imageInputs)||imageInputs.length)fail('IMAGE_PRICING_UNVERIFIED');
@@ -69,7 +76,7 @@ export async function verifyProviderRequestBudget(env,request,{reservedMicro,max
  if(!integer(reservedMicro,1,CEILING)||!integer(maxCalls,1,4))fail('LOCAL_RESERVATION_UNVERIFIED');
  // Invalid header characters must be distinguished without exposing any secret.
  if(typeof env.OPENROUTER_API_KEY!=='string'||/[^\x21-\x7e]/.test(env.OPENROUTER_API_KEY))fail('PROVIDER_CREDENTIAL_FORMAT_INVALID');
- const model=env.OPENROUTER_MODEL,body=prepare(request,model);
+ const model=env.OPENROUTER_MODEL,body=prepare(request,model,env.AI_BASELINE_REQUEST===true);
  const key=(await read('key',env.OPENROUTER_API_KEY,fetcher))?.data;
  if(!key||key.limit_reset!==null||key.include_byok_in_limit!==true)fail('KEY_BUDGET_UNVERIFIED');
  const limit=money(key.limit,Math.ceil),remaining=money(key.limit_remaining,Math.floor),usage=money(key.usage,Math.ceil);

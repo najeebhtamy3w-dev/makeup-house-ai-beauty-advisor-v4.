@@ -1,3 +1,4 @@
+import {handlePureBaseline} from './pure-gpt-baseline.mjs';
 import {handleDevTestAccess} from './dev-test-access.mjs';
 import {previewStorageBuildState} from './preview-storage-build-state.mjs';
 import {withDirectChanges} from './d1-direct-changes.mjs';
@@ -73,7 +74,7 @@ export default {async fetch(request,env){
  const generationResponse=await handleAnalysisGenerate(request,env,staff,url);if(generationResponse)return generationResponse;
  const researchResponse=await handleResearch(request,env,staff,url);if(researchResponse)return researchResponse;
  const ingredientResponse=await handleIngredientResearch(request,env,staff,url);if(ingredientResponse)return ingredientResponse;
- if(url.pathname==='/v1/advisor'&&request.method==='POST')return await handleAdvisor(request,env,staff);
+ if(url.pathname==='/v1/advisor'&&request.method==='POST'){const baseline=await handlePureBaseline(request,env,staff);return baseline??await handleAdvisor(request,env,staff);}
  const imageResponse=await handleImages(request,env,staff,url);if(imageResponse)return imageResponse;
  const importResponse=await handleProductImport(request,env,staff,url);if(importResponse)return importResponse;
  const productResponse=await handleProducts(request,env,staff,url);if(productResponse)return productResponse;

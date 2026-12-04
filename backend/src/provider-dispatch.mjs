@@ -26,11 +26,17 @@ export function guardedProviderTransport(env,{cap,authorize,fetcher=fetch,onRece
   try{
    const body=JSON.parse(options.body);
    if(Object.keys(body).some(key=>!['model','messages','max_tokens','tools','tool_choice','provider'].includes(key)))throw Error('Unsupported wire request');
-   if(body.model!==env.OPENROUTER_MODEL||!Array.isArray(body.messages)||body.messages[0]?.role!=='system'||body.messages[1]?.role!=='user')throw Error('Invalid wire request');
-   const [system,user,...toolMessages]=body.messages;
-   const request={instructions:system.content,input:user.content,maxOutputTokens:body.max_tokens,toolMessages};
-   if(Array.isArray(user.content))throw new ProviderDispatchBlocked('IMAGE_PRICING_UNVERIFIED');
-   if(body.tools){request.tools=body.tools;request.toolChoice=body.tool_choice;}
+   let request;
+   if(env.AI_BASELINE_REQUEST===true){
+    if(body.model!==env.OPENROUTER_MODEL||body.tools!==undefined||body.tool_choice!==undefined||body.provider!==undefined)throw new ProviderDispatchBlocked('BASELINE_WIRE_UNSUPPORTED');
+    request={plainMessages:body.messages,maxOutputTokens:body.max_tokens};
+   }else{
+    if(body.model!==env.OPENROUTER_MODEL||!Array.isArray(body.messages)||body.messages[0]?.role!=='system'||body.messages[1]?.role!=='user')throw Error('Invalid wire request');
+    const [system,user,...toolMessages]=body.messages;
+    request={instructions:system.content,input:user.content,maxOutputTokens:body.max_tokens,toolMessages};
+    if(Array.isArray(user.content))throw new ProviderDispatchBlocked('IMAGE_PRICING_UNVERIFIED');
+    if(body.tools){request.tools=body.tools;request.toolChoice=body.tool_choice;}
+   }
    plan=await verifyProviderRequestBudget(env,request,{reservedMicro:cap-consumed,fetcher});
    if(!plan.paidCallAllowed)throw new ProviderDispatchBlocked(plan.blockedReason);
    if(await authorize()!==true)throw new ProviderDispatchBlocked('AUTHORIZATION_CHANGED');

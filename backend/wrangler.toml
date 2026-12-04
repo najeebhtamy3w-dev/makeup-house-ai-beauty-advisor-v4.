@@ -25,6 +25,7 @@ bucket_name = "mh-beauty-v4-images"
 
 # Isolated preview database; never import production bindings.
 [previews.vars]
+PURE_GPT_BASELINE_ENABLED = "true"
 DEV_TEST_ENABLED = "true"
 DEV_TEST_UNTIL = "2026-12-05T12:00:00Z"
 AI_ENABLED = "true"
