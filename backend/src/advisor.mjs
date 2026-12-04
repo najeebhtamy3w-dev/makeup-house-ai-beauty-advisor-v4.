@@ -1,4 +1,4 @@
-import {testWindowAllowsInput,testWindowRecord,sha256} from './provider-test-window.mjs';
+import {testWindowAllowsInput,testWindowRecord,sha256,scopedTestFailureCode} from './provider-test-window.mjs';
 import {guardedProviderTransport,lifetimeBudgetCondition,ProviderDispatchBlocked} from './provider-dispatch.mjs';
 import {assessCosmeticContext} from './cosmetic-context-assessment.mjs';
 import {confirmedVisionIdentity,checkVisionGuard} from './vision-consultation.mjs';
@@ -207,13 +207,13 @@ export async function handleAdvisor(request,env,staff,fetcher){
  if((condition||rejectExisting)&&saved.some(row=>row.meta.changes!==1))return json({error:'Customer memory or consent changed',requestId:id},409);
  if(!await authorize())return json({error:'Customer consent or context changed',requestId:id},409);
  return json({...(scopedTest?{testEvidence:{windowId:testWindowRecord.id,receipts:testReceipts,actualMicro:actual,scientificReviewApplied:true}}:{}),answer:validated.answer,kind:validated.kind,claims:validated.claims,limitations:validated.limitations,requestId:id,consultationId,evidence,conflicts,ingredients,availability:output.availability??[],productIds:products.map(p=>p.id),...(routinePreview?{routinePreview}:{})});
- }catch{
+ }catch(error){
  if(!settled){
  const known=meter.knownWithin(cap);
- if(known===null)return json({error:'AI request unavailable'},503);
+ if(known===null)return json({error:'AI request unavailable',...(scopedTest?{testEvidence:{windowId:testWindowRecord.id,receipts:testReceipts,actualMicro:meter.knownWithin(cap),failureCode:scopedTestFailureCode(error)}}:{})},503);
  if(!await settle(known))return json({error:'Settlement verification required'},503);
  else if(!meter.attempted)return json({error:'AI request blocked before provider dispatch'},409);
  }
- return json({error:'AI request unavailable'},503);
+ return json({error:'AI request unavailable',...(scopedTest?{testEvidence:{windowId:testWindowRecord.id,receipts:testReceipts,actualMicro:meter.knownWithin(cap),failureCode:scopedTestFailureCode(error)}}:{})},503);
  }
 }

@@ -37,3 +37,8 @@ test('guarded transport sends disabled plugins, records actual native tool recei
  await assert.rejects(generateRouter(env,req,expired),/TEST_WINDOW_CLOSED/);assert.equal(calls.filter(c=>c.o.method==='POST').length,1);
  }finally{Object.keys(r).forEach(k=>delete r[k]);Object.assign(r,before);}
 });
+test('scoped failure diagnostics never expose arbitrary provider, database or credential messages',async()=>{
+ const {scopedTestFailureCode}=await import('../src/provider-test-window.mjs');
+ assert.equal(scopedTestFailureCode(Error('Incomplete router response')),'MODEL_OUTPUT_INCOMPLETE');
+ for(const value of ['private secret',undefined,'D1_ERROR private customer text','constructor','toString'])assert.equal(scopedTestFailureCode({message:value}),'INTERNAL_OPERATION_FAILED');
+});

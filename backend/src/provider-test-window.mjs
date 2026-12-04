@@ -20,3 +20,9 @@ export async function testWindowAllowsProvider(env,record=providerTestWindow){
  return testWindowCurrent(env,record)&&env.AI_RUNTIME_TEST_SCOPE===true&&await sha256(env.OPENROUTER_API_KEY??'')===record.keyHash;
 }
 export const testWindowRecord=providerTestWindow;
+
+// Fixed diagnostic codes only; never return raw provider/SQL/credential errors.
+export function scopedTestFailureCode(error){
+ const codes={'Incomplete router response':'MODEL_OUTPUT_INCOMPLETE','Unverified agent cost':'AGENT_COST_UNVERIFIED','Agent stage limit':'AGENT_STAGE_LIMIT','Tool not authorized':'TOOL_NOT_AUTHORIZED','Invalid tool arguments':'TOOL_ARGUMENTS_INVALID','Unsafe tool result':'TOOL_RESULT_UNSAFE','Invalid query':'TOOL_QUERY_INVALID','Agent authorization denied':'AUTHORIZATION_CHANGED','Critical tool context exceeds safe bound':'CRITICAL_CONTEXT_TOO_LARGE'};
+ return Object.hasOwn(codes,error?.message)?codes[error.message]:'INTERNAL_OPERATION_FAILED';
+}
