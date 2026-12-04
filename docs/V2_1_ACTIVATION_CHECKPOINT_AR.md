@@ -33,3 +33,10 @@ Health200؛ دخول مدير التطبيق200؛ D1/R2 كلاهما true. أح�
 بعد اجتياز الحماية المالية فقط: تجهيز fixtures اصطناعية مأذونة، smoke حقيقي ثم مجموعة50 وفق الرصيد؛ Critical100% وGeneral90% على الأقل. بعدها فقط Compile/Lint ثم APK Debug مستقل Preview وفق بوابات المالك. حتى الآن GPT requests=0، إنفاقAI=0USD، القبول الحي NOT TESTED، APK لم يُبن، ولا نشر Production.
 
 بيانات مدير التطبيق ورمز الجلسة محفوظة خارج Git؛ أجاز المالك صراحة استعمالها لفحوص Preview دون عرضها. لا تُنسخ إلى حزمة أو تقرير. تُستأنف الخطوة من مانع الصلاحية المحدد، دون إعادة استيراد المصدر أو ترحيل سابق أو إعادة اختبار ناجح بلا تغيير.
+
+
+## استئناف بعد تعديل المالك للمفتاح
+
+نجح PATCH لدى المزود، ثم أثبت Preview عبر API أن includesByok=true وlimitMicro=1000000 وremainingMicro=1000000 وusageMicro=0 وreset=null. أصبحت أهلية السقف الأساسية true؛ هذا ليس إذن inference. فحص inventory توقف بـHTTP401 عند byok_configuration لأن واجهة BYOK تتطلب Management key.
+
+أضيف اعتماد خادمي منفصل اختياري باسم OPENROUTER_MANAGEMENT_READ_KEY؛ يتحقق من is_management_key عبرGET/key ويستعمله فقط لقراءةGET/byok. لا يمرر مفتاح الإدارة إلى inference أو pricing أو الردود أو الكتابات. الاختبارات المستهدفة27/27PASS؛ لا طلب مدفوع. ينبغي إدخال Management Key من مستوىRead only كـSecret فيPreviewالموحد فقط، لا مفتاحRead and write ولا APK أو Git. يجب استكمال عقد plugins والأسعار بعد القراءة؛ لم تُفتح بوابةPLUGIN_SETTINGS_UNVERIFIED ولم يُدّع اكتمالها.

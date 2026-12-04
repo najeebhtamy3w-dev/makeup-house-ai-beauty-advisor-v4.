@@ -131,3 +131,24 @@ test('transport diagnostics expose bounded categories only, never provider messa
   await assert.rejects(()=>verifyProviderRequestBudget(env,request,{reservedMicro:100000,fetcher:async()=>{throw new TypeError(message);}}),e=>e.code==='PROVIDER_METADATA_UNAVAILABLE'&&e.transportError==='TypeError'&&e.transportReason===reason&&!JSON.stringify(e).includes(message));
  }
 });
+
+test('server-only management read credential is restricted to identity and BYOK GET metadata',async()=>{
+ const f=fixture(),calls=[],admin='test-management-read-secret';
+ const fetcher=async(url,options)=>{
+  calls.push({url,authorization:options.headers.Authorization});
+  assert.equal(options.method,'GET');assert.equal(options.body,undefined);
+  if(url.endsWith('/key')&&options.headers.Authorization==='Bearer '+admin)return Response.json({data:{is_management_key:true}});
+  if(url.includes('/byok?')){assert.equal(options.headers.Authorization,'Bearer '+admin);return Response.json({data:[],total_count:0});}
+  assert.equal(options.headers.Authorization,'Bearer runtime-test-secret');
+  return f.fetcher(url,options);
+ };
+ const result=await verifyProviderRequestBudget({...env,OPENROUTER_MANAGEMENT_READ_KEY:admin},request,{reservedMicro:100000,fetcher});
+ assert.equal(result.paidCallAllowed,false);assert.equal(result.blockedReason,'PLUGIN_SETTINGS_UNVERIFIED');
+ assert.equal(calls.filter(c=>c.authorization==='Bearer '+admin).length,2);
+ assert.equal(JSON.stringify(result).includes(admin),false);
+});
+test('ordinary inference key cannot masquerade as management credential',async()=>{
+ let calls=0;
+ await assert.rejects(()=>verifyProviderRequestBudget({...env,OPENROUTER_MANAGEMENT_READ_KEY:'test-management-read-secret'},request,{reservedMicro:100000,fetcher:async(url)=>{calls++;return Response.json({data:url.endsWith('/key')&&calls===1?{limit:1,limit_remaining:1,usage:0,limit_reset:null,include_byok_in_limit:true,workspace_id:'test-workspace'}:{is_management_key:false}});}}),e=>e.code==='PROVIDER_MANAGEMENT_CREDENTIAL_UNVERIFIED');
+ assert.equal(calls,2);
+});

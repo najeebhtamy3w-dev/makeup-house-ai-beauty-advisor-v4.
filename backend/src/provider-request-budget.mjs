@@ -73,7 +73,17 @@ export async function verifyProviderRequestBudget(env,request,{reservedMicro,max
  // A BYOK key can create a separate upstream bill. A past byok_usage==0 or
  // include_byok_in_limit flag does NOT establish that no such route exists.
  if(typeof key.workspace_id!=='string'||!/^[-a-zA-Z0-9]{1,100}$/.test(key.workspace_id))fail('BYOK_CONFIGURATION_UNVERIFIED');
- const byok=await read('byok?workspace_id='+encodeURIComponent(key.workspace_id)+'&limit=1',env.OPENROUTER_API_KEY,fetcher);
+ // Administrative inventory uses a separate server-only read credential.
+ // Never send that credential to inference, return it, or use it for writes.
+ let inventoryKey=env.OPENROUTER_API_KEY;
+ if(env.OPENROUTER_MANAGEMENT_READ_KEY!==undefined){
+  const candidate=env.OPENROUTER_MANAGEMENT_READ_KEY;
+  if(typeof candidate!=='string'||candidate.length<16||candidate.length>2048||/[^\x21-\x7e]/.test(candidate))fail('PROVIDER_MANAGEMENT_CREDENTIAL_UNVERIFIED');
+  const management=(await read('key',candidate,fetcher))?.data;
+  if(management?.is_management_key!==true)fail('PROVIDER_MANAGEMENT_CREDENTIAL_UNVERIFIED');
+  inventoryKey=candidate;
+ }
+ const byok=await read('byok?workspace_id='+encodeURIComponent(key.workspace_id)+'&limit=1',inventoryKey,fetcher);
  if(!Array.isArray(byok?.data)||byok.data.length||byok.total_count!==0)fail('BYOK_CONFIGURATION_UNVERIFIED');
  const data=(await read('models/'+model+'/endpoints',env.OPENROUTER_API_KEY,fetcher))?.data;
  if(data?.id!==model||!Array.isArray(data.endpoints)||!data.endpoints.length||data.endpoints.length>100||JSON.stringify(data.architecture?.output_modalities)!=='["text"]')fail('MODEL_METADATA_UNVERIFIED');

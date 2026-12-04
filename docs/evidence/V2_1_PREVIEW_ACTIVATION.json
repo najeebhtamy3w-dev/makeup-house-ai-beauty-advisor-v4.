@@ -19,7 +19,7 @@
   },
   "focusedLocal": {
     "migrationAndStorage": 49,
-    "providerAndBudget": 25
+    "providerAndBudget": 27
   },
   "migrationEvidence": {
     "status": 200,
@@ -109,10 +109,10 @@
         "remainingMicro": 1000000,
         "usageMicro": 0,
         "reset": null,
-        "includesByok": false
+        "includesByok": true
       },
       "providerLimitVerified": true,
-      "testBudgetEligible": false,
+      "testBudgetEligible": true,
       "limitation": "Eligibility checks configured caps only; it does not reserve provider funds or prove real AI quality. Shared-key concurrency, per-request worst-case bounds and BYOK require separate enforcement."
     }
   },
@@ -121,9 +121,9 @@
     "body": {
       "status": "BLOCKED",
       "paidCallAllowed": false,
-      "reason": "KEY_BUDGET_UNVERIFIED",
-      "providerStatus": null,
-      "operation": null,
+      "reason": "PROVIDER_METADATA_UNAVAILABLE",
+      "providerStatus": 401,
+      "operation": "byok_configuration",
       "transportError": null,
       "transportReason": null,
       "limitation": "Read-only diagnostics; this response does not authorize or execute paid inference."
@@ -208,5 +208,9 @@
     "KEY_BUDGET_UNVERIFIED: provider include_byok_in_limit=false. Its official PATCH API requires a management key not available to the agent.",
     "PLUGIN_SETTINGS_UNVERIFIED remains enforced; no owner boolean or snapshot has been substituted for the required provider contract.",
     "Actual endpoint pricing schema differs from old test fixtures; text-only price proof must be completed before dispatch. Images and embeddings remain blocked."
+  ],
+  "currentBlockers": [
+    "BYOK metadata GET returns401 with inference key; separate server-only read-only management credential required.",
+    "Provider plugin settings proof and actual text pricing contract remain mandatory before inference."
   ]
 }
