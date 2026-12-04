@@ -78,6 +78,7 @@ export async function verifyProviderRequestBudget(env,request,{reservedMicro,max
  // A BYOK key can create a separate upstream bill. A past byok_usage==0 or
  // include_byok_in_limit flag does NOT establish that no such route exists.
  if(typeof key.workspace_id!=='string'||!/^[-a-zA-Z0-9]{1,100}$/.test(key.workspace_id))fail('BYOK_CONFIGURATION_UNVERIFIED');
+ if(env.AI_TEST_WINDOW_ID&&key.workspace_id!==testWindowRecord.workspaceId)fail('ADMINISTRATIVE_WORKSPACE_MISMATCH');
  // Administrative inventory uses a separate server-only read credential.
  // Never send that credential to inference, return it, or use it for writes.
  let inventoryKey=env.OPENROUTER_API_KEY;

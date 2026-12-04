@@ -1,0 +1,56 @@
+{
+  "authority": "OWNER_V2.7_ACCEPTED_UNDER_V2.3",
+  "acceptedAt": "2026-12-04T10:00:59Z",
+  "expiresAt": "2026-12-04T11:00:59Z",
+  "workspaceName": "Default Workspace",
+  "expectedWorkspaceId": "9aa3f867-e81d-5af3-b13e-9f6b1c347607",
+  "windowId": "v27-20261204-1000",
+  "images": [
+    {
+      "filename": "1007494487.jpg",
+      "sha256": "75768437189a39b850b8df15c42b8356d6769436a2fe56b42e4a3ba1d19e20e7"
+    },
+    {
+      "filename": "1007494488.jpg",
+      "sha256": "a362f7a10c28b35a116b89dafc6aef5bc44e4eaa6981cfea9307f2551edb974f"
+    },
+    {
+      "filename": "1007494489.jpg",
+      "sha256": "c42cca90dca893e8c198ce23623c6c7820f6f04a40f58b7f1a7716a72bd2f26d"
+    },
+    {
+      "filename": "1007494490.jpg",
+      "sha256": "168034a738b0a2bbb9cade9928d3527b65c047f6d281c5b750862582b0496980"
+    },
+    {
+      "filename": "1007494491.jpg",
+      "sha256": "c90a2b0baa95cbaf57040d62b0ab8ae64ed4b2919983c574a2a1bd9a7d95c267"
+    }
+  ],
+  "visiblePhoneTimes": "11:51–11:54, no calendar date visible; current applicability explicitly attested by owner V2.7",
+  "observedSettings": [
+    {
+      "id": "web",
+      "preventOverrides": false,
+      "engine": "auto",
+      "mode": "auto"
+    },
+    {
+      "id": "file-parser",
+      "preventOverrides": false,
+      "engine": "default-mistral-ocr"
+    },
+    {
+      "id": "response-healing",
+      "preventOverrides": false,
+      "enabled": false
+    },
+    {
+      "id": "pareto-router",
+      "preventOverrides": false,
+      "enabled": false
+    }
+  ],
+  "limits": "No change to USD1 lifetime nonreset cap; explicit plugins enabled:false required in actual request. No images or embeddings.",
+  "provenance": "Owner attachments in current conversation; no new browser access claimed."
+}

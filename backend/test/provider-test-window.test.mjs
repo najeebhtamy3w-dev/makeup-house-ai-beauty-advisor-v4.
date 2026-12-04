@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {testWindowCurrent,testWindowAllowsProvider,testWindowAllowsInput,sha256,disabledTestPlugins} from '../src/provider-test-window.mjs';
 const now=Date.now();
-const record={authority:'OWNER_V2.3',enabled:true,id:'test',observedAt:new Date(now-1000).toISOString(),expiresAt:new Date(now+30000).toISOString(),origin:'https://preview.example',model:'openai/gpt-4.1-mini',staffId:'owner',plugins:disabledTestPlugins.map(x=>({...x,preventOverrides:false})),questionHashes:[],syntheticCustomerIds:[],syntheticProductIds:[]};
+const record={authority:'OWNER_V2.3',enabled:true,id:'test',observedAt:new Date(now-1000).toISOString(),expiresAt:new Date(now+30000).toISOString(),origin:'https://preview.example',model:'openai/gpt-4.1-mini',staffId:'owner',workspaceId:'test',plugins:disabledTestPlugins.map(x=>({...x,preventOverrides:false})),questionHashes:[],syntheticCustomerIds:[],syntheticProductIds:[]};
 const env={AI_TEST_WINDOW_ID:'test',AI_RUNTIME_ORIGIN:record.origin,OPENROUTER_MODEL:record.model,OPENROUTER_API_KEY:'synthetic-key',AI_RUNTIME_TEST_SCOPE:true};
 test('temporary administrative proof expires, cannot renew itself or authorize other origins/models/known settings',()=>{
  assert.equal(testWindowCurrent(env,record,now),true);
