@@ -17,7 +17,7 @@ async function rate(db,request,scope,username,now){
  const consume=async(key,max)=>{const hash=await tokenHash('auth-rate-v1:'+key);const result=await db.prepare('INSERT INTO auth_rate_limits(bucket_key,bucket,attempts,expires_at) VALUES(?,?,1,?) ON CONFLICT(bucket_key,bucket) DO UPDATE SET attempts=attempts+1 WHERE attempts<?').bind(hash,bucket,expiry,max).run();return result.meta.changes===1;};
  await db.prepare('DELETE FROM auth_rate_limits WHERE expires_at<?').bind(now).run();
  if(!await consume(scope+':ip:'+ip,30))return false;
- return username==null||await consume(scope+':account:'+username,5);
+ return username==null||await consume(scope+':account:'+username,scope==='refresh'?30:5);
 }
 async function clearAccountRate(db,scope,username,now){await db.prepare('DELETE FROM auth_rate_limits WHERE bucket_key=? AND bucket=?').bind(await tokenHash('auth-rate-v1:'+scope+':account:'+username),Math.floor(now/WINDOW_MS)).run();}
 const throttled=now=>json({error:'Too many authentication attempts'},429,{'Retry-After':String(Math.ceil((WINDOW_MS-now%WINDOW_MS)/1000))});

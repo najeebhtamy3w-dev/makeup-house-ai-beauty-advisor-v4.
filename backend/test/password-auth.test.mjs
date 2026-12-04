@@ -58,3 +58,34 @@ test('concurrent legacy bootstrap cannot consume the password setup claim withou
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM auth_setup_claim').get().n,0);
  const setup=await f.setup();assert.equal(setup.staff.id,'legacy-race');
 });
+
+test('reopen refresh supports 30 rotations while account and IP ceilings both apply',async()=>{
+ const f=await fixture();const owner=await f.setup();let token=owner.token;
+ for(let i=0;i<30;i++){
+  const response=await f.call('/v1/auth/refresh','POST',{},token);
+  assert.equal(response.status,200);
+  token=(await response.json()).token;
+ }
+ const accountLimit=await f.call('/v1/auth/refresh','POST',{},token,'198.51.100.1');
+ assert.equal(accountLimit.status,429);
+ assert.ok(Number(accountLimit.headers.get('Retry-After'))>0);
+ const fresh=await fixture();const second=await fresh.setup();let secondToken=second.token;
+ for(let i=0;i<30;i++){
+  const response=await fresh.call('/v1/auth/refresh','POST',{},secondToken,i===29?'198.51.100.1':'192.0.2.1');
+  assert.equal(response.status,200);secondToken=(await response.json()).token;
+ }
+ const counters=fresh.sqlite.prepare('SELECT attempts FROM auth_rate_limits ORDER BY attempts DESC').all().map(row=>row.attempts);
+ assert.deepEqual(counters.slice(0,2),[30,29]);
+ assert.equal((await f.call('/v1/auth/refresh','POST',{},token)).status,429);
+ assert.equal((await f.call('/v1/session','GET',undefined,token)).status,200);
+});
+
+test('same-token concurrent refresh admits only one successor',async()=>{
+ const f=await fixture();const owner=await f.setup();
+ const responses=await Promise.all([1,2].map(()=>f.call('/v1/auth/refresh','POST',{},owner.token)));
+ assert.deepEqual(responses.map(r=>r.status).sort(),[200,401]);
+ const next=(await responses.find(r=>r.status===200).json()).token;
+ assert.equal((await f.call('/v1/session','GET',undefined,next)).status,200);
+ assert.equal((await f.call('/v1/session','GET',undefined,owner.token)).status,401);
+ assert.equal(f.sqlite.prepare('SELECT COUNT(*) AS n FROM sessions WHERE revoked=0').get().n,1);
+});
