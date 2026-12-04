@@ -111,7 +111,10 @@ export async function runAgentLoop(env,request,{authorize,capMicro,perCallReserv
    return {role:'tool',tool_call_id:call.id,content};
   }));
   for(const signature of stageSignatures)signatures.add(signature);
-  transcript=fitTranscript([...transcript,{role:'assistant',content:null,tool_calls:result.toolCalls},...results],critical);
+  // Replay only the validated request contract, not response-only metadata
+  // (for example provider indexes). Keep IDs and raw arguments unchanged.
+  const replayCalls=result.toolCalls.map(({id,type,function:{name,arguments:args}})=>({id,type,function:{name,arguments:args}}));
+  transcript=fitTranscript([...transcript,{role:'assistant',content:null,tool_calls:replayCalls},...results],critical);
  }
  throw new Error('Agent stage limit');
 }

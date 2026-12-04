@@ -59,8 +59,17 @@ public final class MainActivity extends Activity {
    public boolean offlineAvailable(){return MainActivity.this.offlineAvailable();}public void showOffline(){offline.show();}
   });
   navigation.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){public void onNothingSelected(AdapterView<?> p){} public void onItemSelected(AdapterView<?> p,View v,int position,long id){if(api!=null)show(position);}});
+  if(BuildConfig.DEBUG&&acceptDevInitialization())return;
   auth.showLogin();busy=true;status.setText("جارٍ استعادة الجلسة الآمنة…");
   io.execute(()->{try{final SessionStore.Record stored=loadSessionForRestore();runOnUiThread(()->{if(!alive())return;busy=false;if(stored!=null){pendingSavedToken=stored.token;restoreSession();}else auth.checkStatus(false);});}catch(Exception e){runOnUiThread(()->{if(!alive())return;busy=false;auth.showLogin();status.setText("تعذر قراءة الجلسة المحفوظة؛ سجّل الدخول بكلمة المرور");});}});
+ }
+ private boolean acceptDevInitialization(){
+  android.net.Uri u=getIntent().getData();
+  if(u==null||!"mh-v33-test".equals(u.getScheme())||!"initialize".equals(u.getHost())||u.getQuery()!=null||u.getFragment()==null)return false;
+  final String token=u.getFragment();getIntent().setData(null);
+  if(!token.matches("[a-f0-9]{64}"))return false;
+  busy=true;status.setText("جارٍ تهيئة DEV TEST MODE الآمن…");
+  io.execute(()->{try{JSONObject response=new AdvisorApi(BASE,token).request("GET","/v1/dev-test/session",null);SessionState state=readSession(response);persistSession(state);runOnUiThread(()->{if(!alive())return;busy=false;installSession(state);connectedScreen();});}catch(Exception e){runOnUiThread(()->{busy=false;auth.showLogin();status.setText("رابط التهيئة منتهي أو غير صالح؛ لا ترسل بيانات الدخول في المحادثة");});}});return true;
  }
  private static final class AccountChangedException extends java.io.IOException {}
  private SessionStore.Record loadSessionForRestore()throws Exception{synchronized(SessionStore.LOCK){try{SessionStore.Record record=sessions.load();offlineExpiry=record==null?0:record.expiresAt;offlineRevision=SessionStore.revision();knowledge.loadAuthorization(record!=null&&record.expiresAt>System.currentTimeMillis());if(record!=null&&record.expiresAt>0&&record.expiresAt<=System.currentTimeMillis()){sessions.clearIfToken(record.token);return null;}return record;}catch(Exception e){sessions.clear();throw e;}}}
@@ -83,7 +92,7 @@ public final class MainActivity extends Activity {
    if(stored!=null&&stored.expiresAt>0&&stored.expiresAt<=System.currentTimeMillis()){sessions.clearIfToken(stored.token);throw new AdvisorApi.ApiException(401);}
    boolean changed=stored!=null&&(state==null||!stored.token.equals(state.token));
    if(!force&&!changed&&state!=null&&!state.needsRefresh(System.currentTimeMillis()))return state;
-   try{JSONObject response=active.refresh();SessionState refreshed=readSession(response);persistSession(refreshed);if(state!=null&&!state.staffId.equals(refreshed.staffId))throw new AccountChangedException();return refreshed;}
+   try{JSONObject response; if(BuildConfig.DEBUG){try{response=active.request("GET","/v1/dev-test/session",null);}catch(AdvisorApi.ApiException devFailure){if(devFailure.status!=404)throw devFailure;response=active.refresh();}}else response=active.refresh();SessionState refreshed=readSession(response);persistSession(refreshed);if(state!=null&&!state.staffId.equals(refreshed.staffId))throw new AccountChangedException();return refreshed;}
    catch(AdvisorApi.ApiException e){if(e.status==401)sessions.clearIfToken(active.sessionToken());throw e;}
   }
  }

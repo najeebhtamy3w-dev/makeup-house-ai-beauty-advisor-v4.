@@ -1,3 +1,4 @@
+import {handleDevTestAccess} from './dev-test-access.mjs';
 import {previewStorageBuildState} from './preview-storage-build-state.mjs';
 import {withDirectChanges} from './d1-direct-changes.mjs';
 import {handleKnowledgeSync} from './knowledge-sync.mjs';
@@ -38,6 +39,7 @@ export default {async fetch(request,env){
  const bootstrap=await handleBootstrap(request,env,url);if(bootstrap)return bootstrap;
  const staff=await authenticate(request,env.DB);
  if(!staff)return json({error:'Unauthorized'},401);
+ const devAccess=await handleDevTestAccess(request,env,staff,url);if(devAccess)return devAccess;
  const accountAuth=await handlePasswordAuth(request,env,url,staff);if(accountAuth)return accountAuth;
  const syncResponse=await handleKnowledgeSync(request,env,staff,url);if(syncResponse)return syncResponse;
  const budgetStatus=await handleBudgetStatus(request,env,staff,url);if(budgetStatus)return budgetStatus;
