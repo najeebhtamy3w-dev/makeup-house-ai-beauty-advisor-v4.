@@ -87,3 +87,23 @@ test('a reported charge larger than the full request reservation is not silently
   assert.deepEqual(f.totals(),{spent:0,reserved:1000,requests:[{status:'uncertain',actual_micro:null}],messages:0});
  }finally{f.sqlite.close();}
 });
+
+test('runtime advisor settles an undispatched paid request and never posts when pricing exceeds the reservation',async t=>{
+ const f=fixture();
+ try{
+  const model='openai/fixture';
+  const upstream=t.mock.method(globalThis,'fetch',async(url,options)=>{
+   if(options.method!=='GET')return Response.json({usage:{cost:0},choices:[{finish_reason:'stop',message:{content:'{}'}}]});
+   if(url.endsWith('/key'))return Response.json({data:{limit:1,limit_remaining:1,usage:0,limit_reset:null,include_byok_in_limit:true,workspace_id:'test-workspace'}});
+   if(url.includes('/byok?'))return Response.json({data:[],total_count:0});
+   return Response.json({data:{id:model,architecture:{output_modalities:['text']},endpoints:[{
+    model_id:model,context_length:8192,max_prompt_tokens:8192,max_completion_tokens:2048,tag:'openai',
+    supported_parameters:['max_tokens','tools'],pricing:{prompt:'0.000001',completion:'0.000001',request:'0',image:'0'}
+   }]}});
+  });
+  const result=await f.request(undefined,{OPENROUTER_MODEL:model});
+  assert.deepEqual(upstream.mock.calls.map(call=>call.arguments[1].method),['GET','GET','GET']);
+  assert.equal(result.status,409);
+  assert.deepEqual(f.totals(),{spent:0,reserved:0,requests:[{status:'settled',actual_micro:0}],messages:0});
+ }finally{f.sqlite.close();}
+});

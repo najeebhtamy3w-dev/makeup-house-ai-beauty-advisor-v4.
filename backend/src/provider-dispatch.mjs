@@ -39,15 +39,13 @@ export function guardedProviderTransport(env,{cap,authorize,fetcher=fetch}){
   }
   pending=true;
   const response=await fetcher(chat,{...options,body:JSON.stringify(plan.proposedBody)});
-  if(response.ok){
-   const data=await response.clone().json();
-   const cost=data?.usage?.cost;
-   const micro=typeof cost==='number'&&cost>=0?Math.ceil(cost*1000000):NaN;
-   if(data&&!data.error&&Number.isSafeInteger(micro)&&micro<=plan.worstCaseMicro){
-    consumed+=micro;
-    pending=false;
-   }
-  }
+  if(!response.ok)return response;
+  const data=await response.clone().json();
+  const cost=data?.usage?.cost;
+  const micro=typeof cost==='number'&&cost>=0?Math.ceil(cost*1000000):NaN;
+  if(!data||data.error||!Number.isSafeInteger(micro)||micro>plan.worstCaseMicro)throw Error('Unverified provider charge');
+  consumed+=micro;
+  pending=false;
   return response;
  };
 }
