@@ -25,3 +25,10 @@
 - Backend CI للـCommit 63d0a17: 590/590 PASS؛ 0 FAIL/SKIP/CANCEL. Run: https://github.com/najeebhtamy3w-dev/makeup-house-ai-beauty-advisor-v4./actions/runs/47295544020
 - Workers Builds check 144914528494: SUCCESS.
 - Android compile/resources/unit/Lint دون APK: SUCCESS، Run: https://github.com/najeebhtamy3w-dev/makeup-house-ai-beauty-advisor-v4./actions/runs/47295543965
+
+## استئناف V2.6
+- أكد المالك تحديث OPENROUTER_MANAGEMENT_READ_KEY. الفحص الحي التالي نجح في هوية الإدارة وBYOK والتسعير؛ زال HTTP401.
+- لا إنفاق ولا حجوزات؛ سقف المزود والمحلي USD1 دون تجديد.
+- البوابة الحالية PLUGIN_SETTINGS_UNVERIFIED لأن نافذة V2.3 منتهية. حاولت أداة المتصفح فتح لوحة OpenRouter الحالية فرفضت سياسة الوصول التحكم/المشاهدة، ولم يحاول التنفيذ تجاوزها.
+- المتبقي الذي يتطلب المالك: صور حالية لإعدادات Configure في Web Search وPDF Inputs وResponse Healing وPareto Router، مع إظهار Prevent overrides وحالة تفعيل الإضافتين الأخيرتين، دون أسرار. هذه أدلة إعدادات وليست طلب مفتاح جديد.
+- لا تتجدد النافذة إلا بعد التحقق من الصور/لوحة مسموحة؛ ثم فحص READY_FOR_SCOPED_TEST واستدعاء النص الاصطناعي المحفوظ. لم يرسل طلب GPT ولم يبن APK في V2.6.

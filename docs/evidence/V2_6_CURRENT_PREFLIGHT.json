@@ -1,0 +1,39 @@
+{
+  "checkedAt": "2026-12-04T08:39:56.184059+00:00",
+  "sourceCommit": "eca72b76d22cb602c1eda0b86b27f2663b0f28c4",
+  "managerSessionRestored": true,
+  "managementIdentity401Resolved": true,
+  "providerMetadataChecksPassed": [
+    "inference_key",
+    "management_identity",
+    "empty_byok_inventory",
+    "model_endpoints",
+    "text_pricing"
+  ],
+  "dispatch": {
+    "status": "BLOCKED",
+    "paidCallAllowed": false,
+    "reason": "PLUGIN_SETTINGS_UNVERIFIED",
+    "worstCaseMicro": 839700,
+    "perCallWorstCaseMicro": 419850,
+    "promptTokenBound": 1047576,
+    "maxCalls": 2
+  },
+  "local": {
+    "limitMicro": 1000000,
+    "spentMicro": 0,
+    "reservedMicro": 0,
+    "remainingMicro": 1000000
+  },
+  "provider": {
+    "limitMicro": 1000000,
+    "remainingMicro": 1000000,
+    "usageMicro": 0,
+    "reset": null,
+    "includesByok": true
+  },
+  "browserSettingsObservation": "BROWSER_POLICY_DENIED",
+  "administrativeWindowRenewed": false,
+  "paidCallsSent": 0,
+  "apkBuilt": false
+}
