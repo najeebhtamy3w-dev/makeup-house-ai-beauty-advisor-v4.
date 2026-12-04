@@ -15,6 +15,8 @@ function fixture(options={}){
  CREATE TABLE staff(id TEXT PRIMARY KEY,role TEXT NOT NULL,active INTEGER NOT NULL);
  CREATE TABLE products(id TEXT PRIMARY KEY,name TEXT NOT NULL);
  CREATE TABLE customers(id TEXT PRIMARY KEY,name TEXT NOT NULL);
+ CREATE TABLE consultations(id TEXT PRIMARY KEY);
+ CREATE TABLE product_images(id TEXT PRIMARY KEY);
  CREATE TABLE ai_requests(id TEXT PRIMARY KEY);
  CREATE TABLE product_evidence(id TEXT PRIMARY KEY);
  CREATE TABLE ingredient_knowledge(id TEXT PRIMARY KEY);
@@ -52,36 +54,36 @@ test('no build context, non-target branch, missing token and bad provenance perf
 test('wrong identity or insufficient token scope cannot reach any migration write',async()=>{
  for(const options of [{accountId:'bad'},{databaseId:target.productionDatabaseId},{databaseName:'production'},{permissionDenied:true}]){const f=fixture(options);const report=await migratePreviewFeatures(f.deps);assert.equal(report.status,'BLOCKED');assert.equal(f.writes.length,0);assert.ok(!JSON.stringify(report).includes(token));}
 });
-test('all six pinned migrations apply independently, preserve legacy rows and replay without DDL',async()=>{
- const f=fixture();const report=await migratePreviewFeatures(f.deps);assert.equal(report.status,'PASS');assert.equal(f.writes.length,6);assert.equal(f.checkpoints.length,6);assert.ok(report.migrations.every(item=>item.reason==='APPLIED_AND_VERIFIED'));
+test('all seven pinned migrations apply independently, preserve legacy rows and replay without DDL',async()=>{
+ const f=fixture();const report=await migratePreviewFeatures(f.deps);assert.equal(report.status,'PASS');assert.equal(f.writes.length,7);assert.equal(f.checkpoints.length,7);assert.ok(report.migrations.every(item=>item.reason==='APPLIED_AND_VERIFIED'));
  const routine=f.sqlite.prepare('SELECT * FROM routines').get();assert.equal(routine.plan_json,'{"old":"preserved"}');assert.equal(routine.origin,'legacy_unverified');assert.equal(routine.revision,1);assert.equal(routine.updated_at,'2026-01-01 12:00:00');assert.equal(routine.created_at,'2026-01-01 12:00:00');
  for(const table of ['staff','products','customers','ai_requests','routines'])assert.equal(f.sqlite.prepare('SELECT count(*) n FROM '+table).get().n,1);
  assert.deepEqual(f.sqlite.prepare('SELECT name,sha256 FROM mh_preview_schema_migrations ORDER BY name').all().map(row=>({...row})),migrations.map(spec=>({name:spec.name,sha256:spec.sha256})));
- const replay=await migratePreviewFeatures(f.deps);assert.equal(replay.status,'PASS');assert.ok(replay.migrations.every(item=>item.reason==='ALREADY_APPLIED'));assert.equal(f.writes.length,6);assert.equal(f.checkpoints.length,6);
+ const replay=await migratePreviewFeatures(f.deps);assert.equal(replay.status,'PASS');assert.ok(replay.migrations.every(item=>item.reason==='ALREADY_APPLIED'));assert.equal(f.writes.length,7);assert.equal(f.checkpoints.length,7);
  assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM sqlite_schema WHERE name='d1_migrations'").get().n,0);
 });
 test('existing authentication ledger is preserved and used without changing its contract',async()=>{
- const f=fixture();f.sqlite.exec(ledgerSql);f.sqlite.prepare('INSERT INTO mh_preview_schema_migrations(name,sha256,checkpoint,commit_sha) VALUES(?,?,?,?)').run(target.migration,target.migrationSha256,'auth-checkpoint',commit);assert.equal((await migratePreviewFeatures(f.deps)).status,'PASS');assert.equal(f.sqlite.prepare('SELECT sha256,checkpoint FROM mh_preview_schema_migrations WHERE name=?').get(target.migration).checkpoint,'auth-checkpoint');assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM mh_preview_schema_migrations').get().n,7);
+ const f=fixture();f.sqlite.exec(ledgerSql);f.sqlite.prepare('INSERT INTO mh_preview_schema_migrations(name,sha256,checkpoint,commit_sha) VALUES(?,?,?,?)').run(target.migration,target.migrationSha256,'auth-checkpoint',commit);assert.equal((await migratePreviewFeatures(f.deps)).status,'PASS');assert.equal(f.sqlite.prepare('SELECT sha256,checkpoint FROM mh_preview_schema_migrations WHERE name=?').get(target.migration).checkpoint,'auth-checkpoint');assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM mh_preview_schema_migrations').get().n,8);
 });
 test('partial legacy routine migration blocks only itself while independent features continue',async()=>{
- const f=fixture();f.sqlite.exec('ALTER TABLE routines ADD COLUMN revision INTEGER NOT NULL DEFAULT 1');const report=await migratePreviewFeatures(f.deps);assert.equal(report.status,'PARTIAL');assert.equal(resultFor(report,'0093_routine_drafts.sql').reason,'PARTIAL_FEATURE_SCHEMA_REQUIRES_REVIEW');assert.equal(f.writes.length,5);assert.ok(!f.writes.includes('0093_routine_drafts.sql'));assert.equal(f.sqlite.prepare('SELECT plan_json FROM routines').get().plan_json,'{"old":"preserved"}');assert.equal(resultFor(report,'0096_customer_memory.sql').status,'PASS');
+ const f=fixture();f.sqlite.exec('ALTER TABLE routines ADD COLUMN revision INTEGER NOT NULL DEFAULT 1');const report=await migratePreviewFeatures(f.deps);assert.equal(report.status,'PARTIAL');assert.equal(resultFor(report,'0093_routine_drafts.sql').reason,'PARTIAL_FEATURE_SCHEMA_REQUIRES_REVIEW');assert.equal(f.writes.length,6);assert.ok(!f.writes.includes('0093_routine_drafts.sql'));assert.equal(f.sqlite.prepare('SELECT plan_json FROM routines').get().plan_json,'{"old":"preserved"}');assert.equal(resultFor(report,'0096_customer_memory.sql').status,'PASS');
 });
 test('complete but untracked feature schemas are never adopted or overwritten',async()=>{
- const f=fixture();f.sqlite.exec(sources.get('0092_inventory_batches.sql'));const report=await migratePreviewFeatures(f.deps);assert.equal(resultFor(report,'0092_inventory_batches.sql').reason,'UNTRACKED_FEATURE_SCHEMA_REQUIRES_REVIEW');assert.equal(f.writes.length,5);assert.equal(report.status,'PARTIAL');
+ const f=fixture();f.sqlite.exec(sources.get('0092_inventory_batches.sql'));const report=await migratePreviewFeatures(f.deps);assert.equal(resultFor(report,'0092_inventory_batches.sql').reason,'UNTRACKED_FEATURE_SCHEMA_REQUIRES_REVIEW');assert.equal(f.writes.length,6);assert.equal(report.status,'PARTIAL');
 });
 test('tracked exact schemas are accepted without replaying, while divergent schemas stay blocked',async()=>{
- const f=fixture();f.sqlite.exec('CREATE TABLE d1_migrations(name TEXT NOT NULL UNIQUE)');f.sqlite.exec(sources.get('0095_vision_proposals.sql'));f.sqlite.prepare('INSERT INTO d1_migrations VALUES(?)').run('0095_vision_proposals.sql');let report=await migratePreviewFeatures(f.deps);assert.equal(resultFor(report,'0095_vision_proposals.sql').reason,'ALREADY_APPLIED');assert.equal(f.writes.length,5);
- f.sqlite.exec('ALTER TABLE vision_proposals ADD COLUMN unexpected TEXT');report=await migratePreviewFeatures(f.deps);assert.equal(resultFor(report,'0095_vision_proposals.sql').reason,'FEATURE_SCHEMA_MISMATCH');assert.equal(f.writes.length,5);
+ const f=fixture();f.sqlite.exec('CREATE TABLE d1_migrations(name TEXT NOT NULL UNIQUE)');f.sqlite.exec(sources.get('0095_vision_proposals.sql'));f.sqlite.prepare('INSERT INTO d1_migrations VALUES(?)').run('0095_vision_proposals.sql');let report=await migratePreviewFeatures(f.deps);assert.equal(resultFor(report,'0095_vision_proposals.sql').reason,'ALREADY_APPLIED');assert.equal(f.writes.length,6);
+ f.sqlite.exec('ALTER TABLE vision_proposals ADD COLUMN unexpected TEXT');report=await migratePreviewFeatures(f.deps);assert.equal(resultFor(report,'0095_vision_proposals.sql').reason,'FEATURE_SCHEMA_MISMATCH');assert.equal(f.writes.length,6);
 });
 test('missing base dependencies affect only dependent migrations',async()=>{
  const f=fixture();f.sqlite.exec('DROP TABLE ai_requests');const report=await migratePreviewFeatures(f.deps);assert.equal(report.status,'PARTIAL');assert.equal(resultFor(report,'0095_vision_proposals.sql').reason,'DEPENDENCY_SCHEMA_MISSING');assert.equal(resultFor(report,'0098_ai_routines.sql').reason,'DEPENDENCY_SCHEMA_MISSING');assert.equal(f.writes.length,4);
 });
 test('no bookmark or inability to save checkpoint prevents the affected write',async()=>{
  const no=fixture({noBookmark:true});let report=await migratePreviewFeatures(no.deps);assert.equal(report.status,'BLOCKED');assert.equal(no.writes.length,0);
- const f=fixture({checkpointFail:'0093_routine_drafts.sql'});report=await migratePreviewFeatures(f.deps);assert.equal(resultFor(report,'0093_routine_drafts.sql').reason,'RECOVERY_CHECKPOINT_NOT_SAVED');assert.equal(f.writes.length,5);assert.ok(!f.writes.includes('0093_routine_drafts.sql'));
+ const f=fixture({checkpointFail:'0093_routine_drafts.sql'});report=await migratePreviewFeatures(f.deps);assert.equal(resultFor(report,'0093_routine_drafts.sql').reason,'RECOVERY_CHECKPOINT_NOT_SAVED');assert.equal(f.writes.length,6);assert.ok(!f.writes.includes('0093_routine_drafts.sql'));
 });
 test('tampered migration never reaches SQL while other pinned independent migrations can proceed',async()=>{
- const f=fixture();f.deps.loadMigration=async name=>sources.get(name)+(name==='0092_inventory_batches.sql'?'\nDROP TABLE staff;':'');const report=await migratePreviewFeatures(f.deps);assert.equal(report.status,'PARTIAL');assert.equal(resultFor(report,'0092_inventory_batches.sql').reason,'MIGRATION_CHECKSUM_MISMATCH');assert.equal(f.writes.length,5);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM staff').get().n,1);
+ const f=fixture();f.deps.loadMigration=async name=>sources.get(name)+(name==='0092_inventory_batches.sql'?'\nDROP TABLE staff;':'');const report=await migratePreviewFeatures(f.deps);assert.equal(report.status,'PARTIAL');assert.equal(resultFor(report,'0092_inventory_batches.sql').reason,'MIGRATION_CHECKSUM_MISMATCH');assert.equal(f.writes.length,6);assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM staff').get().n,1);
 });
 test('unknown historical migration records block without inventing or erasing history',async()=>{
  const f=fixture();f.sqlite.exec("CREATE TABLE d1_migrations(name TEXT);INSERT INTO d1_migrations VALUES('external.sql')");const report=await migratePreviewFeatures(f.deps);assert.equal(report.status,'BLOCKED');assert.equal(f.writes.length,0);assert.equal(f.sqlite.prepare('SELECT name FROM d1_migrations').get().name,'external.sql');
@@ -101,7 +103,7 @@ test('unknown legacy routine triggers cannot turn the metadata backfill into hid
 });
 
 test('AI routine proposal migration is explicitly pinned and enforces identity/request/status constraints',async()=>{
- assert.deepEqual(migrations.map(spec=>spec.name),['0092_inventory_batches.sql','0093_routine_drafts.sql','0095_vision_proposals.sql','0096_customer_memory.sql','0098_ai_routines.sql','0100_scientific_epoch.sql']);
+ assert.deepEqual(migrations.map(spec=>spec.name),['0092_inventory_batches.sql','0093_routine_drafts.sql','0095_vision_proposals.sql','0096_customer_memory.sql','0098_ai_routines.sql','0100_scientific_epoch.sql','0101_vision_consultation_scope.sql']);
  const f=fixture();assert.equal((await migratePreviewFeatures(f.deps)).status,'PASS');
  const insert=f.sqlite.prepare("INSERT INTO ai_routine_proposals(id,customer_id,staff_id,ai_request_id,request_json,context_hash,status) VALUES(?,?,?,?,?,?,?)");
  insert.run('proposal','c','m','a','{}','hash','needs_review');
@@ -111,11 +113,29 @@ test('AI routine proposal migration is explicitly pinned and enforces identity/r
  assert.throws(()=>insert.run('wrong_status','c','m','second','{}','hash','approved'));
  assert.equal(f.sqlite.prepare('SELECT COUNT(*) n FROM ai_routine_proposals').get().n,1);
 });
-test('partial AI routine schema is blocked without blocking the other five independent migrations',async()=>{
- const f=fixture();f.sqlite.exec('CREATE TABLE ai_routine_proposals(id TEXT PRIMARY KEY)');const report=await migratePreviewFeatures(f.deps);assert.equal(report.status,'PARTIAL');assert.equal(resultFor(report,'0098_ai_routines.sql').reason,'PARTIAL_FEATURE_SCHEMA_REQUIRES_REVIEW');assert.ok(!f.writes.includes('0098_ai_routines.sql'));assert.equal(f.writes.length,5);assert.equal(report.migrations.filter(item=>item.status==='PASS').length,5);
+test('partial AI routine schema is blocked without blocking the other six independent migrations',async()=>{
+ const f=fixture();f.sqlite.exec('CREATE TABLE ai_routine_proposals(id TEXT PRIMARY KEY)');const report=await migratePreviewFeatures(f.deps);assert.equal(report.status,'PARTIAL');assert.equal(resultFor(report,'0098_ai_routines.sql').reason,'PARTIAL_FEATURE_SCHEMA_REQUIRES_REVIEW');assert.ok(!f.writes.includes('0098_ai_routines.sql'));assert.equal(f.writes.length,6);assert.equal(report.migrations.filter(item=>item.status==='PASS').length,6);
 });
 
-test('scientific epoch migration validates all fifteen triggers and accepts later positive revisions',async()=>{const f=fixture();let report=await migratePreviewFeatures(f.deps);assert.equal(resultFor(report,'0100_scientific_epoch.sql').reason,'APPLIED_AND_VERIFIED');assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM sqlite_schema WHERE type='trigger' AND name LIKE 'scientific_epoch_%'").get().n,15);f.sqlite.exec("UPDATE products SET name='Changed' WHERE id='p'");assert.equal(f.sqlite.prepare('SELECT revision FROM knowledge_epochs').get().revision,2);report=await migratePreviewFeatures(f.deps);assert.equal(resultFor(report,'0100_scientific_epoch.sql').reason,'ALREADY_APPLIED');assert.equal(f.writes.length,6);});
-test('missing epoch singleton or divergent scientific trigger is blocked without replay',async()=>{for(const mode of ['missing','trigger']){const f=fixture();assert.equal((await migratePreviewFeatures(f.deps)).status,'PASS');if(mode==='missing')f.sqlite.exec('DELETE FROM knowledge_epochs');else f.sqlite.exec("DROP TRIGGER scientific_epoch_products_update;CREATE TRIGGER scientific_epoch_products_update AFTER UPDATE ON products BEGIN UPDATE knowledge_epochs SET revision=revision+2 WHERE singleton=1; END");const report=await migratePreviewFeatures(f.deps);assert.equal(resultFor(report,'0100_scientific_epoch.sql').reason,mode==='missing'?'SCIENTIFIC_EPOCH_STATE_INVALID':'FEATURE_SCHEMA_MISMATCH');assert.equal(f.writes.length,6);}});
-test('unknown scientific dependency trigger blocks only epoch migration',async()=>{const f=fixture();f.sqlite.exec("CREATE TRIGGER unknown_science_trigger AFTER UPDATE ON products BEGIN UPDATE products SET name='unexpected' WHERE id=NEW.id; END");const report=await migratePreviewFeatures(f.deps);assert.equal(report.status,'PARTIAL');assert.equal(resultFor(report,'0100_scientific_epoch.sql').reason,'FEATURE_TRIGGERS_REQUIRE_REVIEW');assert.ok(!f.writes.includes('0100_scientific_epoch.sql'));assert.equal(f.writes.length,5);assert.equal(f.sqlite.prepare("SELECT name FROM products WHERE id='p'").get().name,'Product');});
+test('scientific epoch migration validates all fifteen triggers and accepts later positive revisions',async()=>{const f=fixture();let report=await migratePreviewFeatures(f.deps);assert.equal(resultFor(report,'0100_scientific_epoch.sql').reason,'APPLIED_AND_VERIFIED');assert.equal(f.sqlite.prepare("SELECT COUNT(*) n FROM sqlite_schema WHERE type='trigger' AND name LIKE 'scientific_epoch_%'").get().n,15);f.sqlite.exec("UPDATE products SET name='Changed' WHERE id='p'");assert.equal(f.sqlite.prepare('SELECT revision FROM knowledge_epochs').get().revision,2);report=await migratePreviewFeatures(f.deps);assert.equal(resultFor(report,'0100_scientific_epoch.sql').reason,'ALREADY_APPLIED');assert.equal(f.writes.length,7);});
+test('missing epoch singleton or divergent scientific trigger is blocked without replay',async()=>{for(const mode of ['missing','trigger']){const f=fixture();assert.equal((await migratePreviewFeatures(f.deps)).status,'PASS');if(mode==='missing')f.sqlite.exec('DELETE FROM knowledge_epochs');else f.sqlite.exec("DROP TRIGGER scientific_epoch_products_update;CREATE TRIGGER scientific_epoch_products_update AFTER UPDATE ON products BEGIN UPDATE knowledge_epochs SET revision=revision+2 WHERE singleton=1; END");const report=await migratePreviewFeatures(f.deps);assert.equal(resultFor(report,'0100_scientific_epoch.sql').reason,mode==='missing'?'SCIENTIFIC_EPOCH_STATE_INVALID':'FEATURE_SCHEMA_MISMATCH');assert.equal(f.writes.length,7);}});
+test('unknown scientific dependency trigger blocks only epoch migration',async()=>{const f=fixture();f.sqlite.exec("CREATE TRIGGER unknown_science_trigger AFTER UPDATE ON products BEGIN UPDATE products SET name='unexpected' WHERE id=NEW.id; END");const report=await migratePreviewFeatures(f.deps);assert.equal(report.status,'PARTIAL');assert.equal(resultFor(report,'0100_scientific_epoch.sql').reason,'FEATURE_TRIGGERS_REQUIRE_REVIEW');assert.ok(!f.writes.includes('0100_scientific_epoch.sql'));assert.equal(f.writes.length,6);assert.equal(f.sqlite.prepare("SELECT name FROM products WHERE id='p'").get().name,'Product');});
 test('partial scientific epoch schema is not adopted or reset',async()=>{const f=fixture();f.sqlite.exec("CREATE TABLE knowledge_epochs(singleton INTEGER PRIMARY KEY CHECK(singleton=1),revision INTEGER NOT NULL CHECK(typeof(revision)='integer' AND revision>0));INSERT INTO knowledge_epochs VALUES(1,9)");const report=await migratePreviewFeatures(f.deps);assert.equal(resultFor(report,'0100_scientific_epoch.sql').reason,'PARTIAL_FEATURE_SCHEMA_REQUIRES_REVIEW');assert.ok(!f.writes.includes('0100_scientific_epoch.sql'));assert.equal(f.sqlite.prepare('SELECT revision FROM knowledge_epochs').get().revision,9);});
+
+test('vision scope upgrades old proposals and retains scoped image tombstones on erasure',async()=>{
+ const f=fixture();
+ f.sqlite.exec(sources.get('0095_vision_proposals.sql'));
+ f.sqlite.exec(`CREATE TABLE d1_migrations(name TEXT);
+ INSERT INTO d1_migrations VALUES('0095_vision_proposals.sql');
+ INSERT INTO consultations VALUES('session');
+ INSERT INTO product_images VALUES('image');
+ INSERT INTO vision_proposals(id,product_id,product_revision,staff_id,ai_request_id,images_json,status)
+ VALUES('old','p',1,'m','a','[]','confirmed');`);
+ const report=await migratePreviewFeatures(f.deps);
+ assert.equal(resultFor(report,'0101_vision_consultation_scope.sql')?.reason,'APPLIED_AND_VERIFIED');
+ assert.equal(f.sqlite.prepare("SELECT consultation_id FROM vision_proposals WHERE id='old'").get().consultation_id,null);
+ f.sqlite.exec("INSERT INTO vision_session_images VALUES('image','session'); DELETE FROM consultations WHERE id='session'");
+ assert.equal(f.sqlite.prepare("SELECT consultation_id FROM vision_session_images WHERE image_id='image'").get().consultation_id,null);
+ assert.equal((await migratePreviewFeatures(f.deps)).status,'PASS');
+ assert.equal(f.writes.filter(name=>name.startsWith('0101')).length,1);
+});

@@ -14,11 +14,13 @@ export const PREVIEW_FEATURE_MIGRATIONS=freezeDeep([
  Object.freeze({name:'0095_vision_proposals.sql',sha256:'2ce339499359809e230f64b34cf4b20b7e90e95dff278223ab901bd13c4d3976',objects:['vision_proposals','vision_product_staff'],dependencies:{products:[['id','TEXT',1]],staff:[['id','TEXT',1]],ai_requests:[['id','TEXT',1]]},count:2}),
  Object.freeze({name:'0096_customer_memory.sql',sha256:'decbbf1b5839b0beac9c9d40e7cca5b8206a3f385d01bb3ee27fc507997a6b70',objects:['customer_memory','customer_memory_scope'],dependencies:{customers:[['id','TEXT',1]],staff:[['id','TEXT',1]]},count:2}),
  Object.freeze({name:'0098_ai_routines.sql',sha256:'20fe1588a4af56a5c4e5c8933d6548db3b0811cc0efb1f9cf8ed2ad59563deae',objects:['ai_routine_proposals','ai_routine_customer_staff'],dependencies:{customers:[['id','TEXT',1]],staff:[['id','TEXT',1]],ai_requests:[['id','TEXT',1]]},count:2}),
- Object.freeze({name:'0100_scientific_epoch.sql',sha256:'92a5690f9bdb7de9d5443eb24184c7d7c97daba786ed7eab3755afa70a3d637d',objects:['knowledge_epochs',...['products','product_evidence','ingredient_knowledge','ingredient_interactions','product_analysis'].flatMap(table=>['insert','update','delete'].map(op=>'scientific_epoch_'+table+'_'+op))],dependencies:{products:[['id','TEXT',1]],product_evidence:[['id','TEXT',1]],ingredient_knowledge:[['id','TEXT',1]],ingredient_interactions:[['id','TEXT',1]],product_analysis:[['product_id','TEXT',1]]},monitorTables:['products','product_evidence','ingredient_knowledge','ingredient_interactions','product_analysis'],epoch:true,count:17})
+ Object.freeze({name:'0100_scientific_epoch.sql',sha256:'92a5690f9bdb7de9d5443eb24184c7d7c97daba786ed7eab3755afa70a3d637d',objects:['knowledge_epochs',...['products','product_evidence','ingredient_knowledge','ingredient_interactions','product_analysis'].flatMap(table=>['insert','update','delete'].map(op=>'scientific_epoch_'+table+'_'+op))],dependencies:{products:[['id','TEXT',1]],product_evidence:[['id','TEXT',1]],ingredient_knowledge:[['id','TEXT',1]],ingredient_interactions:[['id','TEXT',1]],product_analysis:[['product_id','TEXT',1]]},monitorTables:['products','product_evidence','ingredient_knowledge','ingredient_interactions','product_analysis'],epoch:true,count:17}),
+ Object.freeze({name:'0101_vision_consultation_scope.sql',sha256:'56ea2c920f37fa3c9913deb8c715a2aa46c720b183de79ecc1435386a10ca439',objects:['vision_consultation_scope','vision_session_images'],dependencies:{vision_proposals:[['id','TEXT',1]],consultations:[['id','TEXT',1]],product_images:[['id','TEXT',1]]},alterTable:'vision_proposals',addedColumns:['consultation_id'],count:3})
 ]);
 const target=PREVIEW_AUTH_TARGET,root=fileURLToPath(new URL('../../',import.meta.url));
 const ledger='mh_preview_schema_migrations';
 const ledgerSql="CREATE TABLE mh_preview_schema_migrations(name TEXT PRIMARY KEY,sha256 TEXT NOT NULL,checkpoint TEXT NOT NULL,commit_sha TEXT NOT NULL,applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)";
+const visionColumn='consultation_id TEXT REFERENCES consultations(id) ON DELETE CASCADE';
 const normalized=sql=>String(sql).replace(/^CREATE TABLE IF NOT EXISTS /i,'CREATE TABLE ').replace(/\s+/g,' ').trim().replace(/;$/,'');
 class Blocked extends Error{constructor(code){super(code);this.code=code;}}
 const fail=code=>{throw new Blocked(code);};
@@ -37,7 +39,7 @@ function verifyColumns(columns,required){
  for(const [name,type,pk] of required){const column=columns.find(c=>c.name===name);if(!column||column.type?.toUpperCase()!==type||(pk!==undefined&&column.pk!==pk))fail('DEPENDENCY_SCHEMA_MISMATCH');}
 }
 function migrationStatements(spec,sql){
- if(!spec.epoch)return sql.split(';').map(s=>s.trim()).filter(Boolean);
+ if(!spec.epoch)return sql.replace(/^--.*$/gm,'').split(';').map(s=>s.trim()).filter(Boolean);
  // Only the checksum-pinned epoch migration accepts triggers. This is not a
  // general SQL parser: the entire file must match this closed DDL grammar.
  const statements=[];let remaining=sql.trim();
@@ -108,8 +110,12 @@ export async function migratePreviewFeatures({env=process.env,fetcher=fetch,gitC
  const added=spec.alterTable?spec.addedColumns.filter(name=>columns.get(spec.alterTable).some(column=>column.name===name)):[];
  if(present.length===0&&added.length===0){if(tracked)fail('HISTORY_SCHEMA_MISMATCH');return 'pending';}
  if(present.length!==spec.objects.length||(spec.alterTable&&added.length!==spec.addedColumns.length))fail('PARTIAL_FEATURE_SCHEMA_REQUIRES_REVIEW');
- for(const [name,definition] of expected){const current=objects.get(name);if(current.type!==definition.type||normalized(current.sql)!==definition.sql)fail('FEATURE_SCHEMA_MISMATCH');}
- if(spec.alterTable){
+ for(const [name,definition] of expected){const current=objects.get(name);if(current.type!==definition.type||normalized(current.sql).replace(name==='vision_proposals'?', '+visionColumn+')':'\0',')')!==definition.sql)fail('FEATURE_SCHEMA_MISMATCH');}
+ if(spec.alterTable==='vision_proposals'){
+ const column=columns.get('vision_proposals').find(c=>c.name==='consultation_id');
+ if(column.type!=='TEXT'||column.pk!==0||column.notnull!==0||column.dflt_value!==null||!normalized(objects.get('vision_proposals').sql).endsWith(', '+visionColumn+')'))fail('FEATURE_SCHEMA_MISMATCH');
+ }
+ if(spec.alterTable==='routines'){
  validateRoutineColumns(objects,columns.get(spec.alterTable),statements);
  const [backfill]=await query([{sql:'SELECT COUNT(*) AS missing FROM routines WHERE updated_at IS NULL AND created_at IS NOT NULL'}]);if(backfill[0]?.missing!==0)fail('ROUTINE_BACKFILL_UNVERIFIED');
  }
