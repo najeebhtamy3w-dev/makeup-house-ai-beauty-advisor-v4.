@@ -12,3 +12,6 @@ OpenRouter: الدخول للوحة نجح؛ مفتاح MAKEUP HOUSE AI BEAUTY A
 ثبت تشغيل Preview للنسخة المنشورة144136b1: auth login HTTP200، migration0097ALREADY_APPLIED،0100ALREADY_APPLIED،0101APPLIED_AND_VERIFIEDمعcheckpointSaved=true. كلترحيلاتالميزاتPASS. قاعدةالاختبارالحاليةمحفوظة. أُنشئR2mh-beauty-v4-preview-imagesبعدإثباتعدممخزنPreviewسابق،PublicAccessDisabled؛ أضيفbindingIMAGESفيpreviewsفقطللمحافظةعليهعبرالنشر. لا تغييرproductionbindings.
 
 المفتاحموجودوقتالتشغيللكنGETmetadataفشل؛السببلميثبتبعد. أضيففصلاستجابةغيرJSONعنخطأالنقل،معحصرالتشخيصفيHTTPstatus/operationدوننصالردأومفتاح. اختباراتproviderالمستهدفة18/18PASSبلاrequestsمدفوعة. لا تغييرلحارسPLUGIN_SETTINGS_UNVERIFIEDأوشروطالتكلفة.
+
+
+اتصالOpenRouterفشلقبلHTTPبـTypeError/REDIRECT_REJECTED. إعدادcompatibility_date2026-11-30لايفعلredirect:errorدونflag؛ التوثيقالرسميhttps://developers.cloudflare.com/changelog/post/2026-11-28-fetch-redirect-error/يؤكدfetch_redirect_errorللتواريخقبل2026-12-22. أضيفflagمعثباتالتاريخومنعالتحويلات،دونتغييرسياسةالإنفاق. نجحاختبارR2حي:رفع/قراءة/مطابقةSHA/رفضanonymous401/dedup/حذفصورةQA،والمنتجQAرفضولميُوثق.
