@@ -1,3 +1,4 @@
+import {guardedProviderTransport,lifetimeBudgetCondition} from './provider-dispatch.mjs';
 import {assessCosmeticContext} from './cosmetic-context-assessment.mjs';
 import {confirmedVisionIdentity,checkVisionGuard} from './vision-consultation.mjs';
 import {createAdvisorRoutinePreview,unfoldAdvisorDraft} from './advisor-routine-preview.mjs';
@@ -28,7 +29,7 @@ import {runAgentLoop} from './agent-loop.mjs';
 import {generateAI} from './ai-provider.mjs';
 import {DOMAIN_POLICY,verifiedProducts} from './policy.mjs';
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
-export async function handleAdvisor(request,env,staff,fetcher=fetch){
+export async function handleAdvisor(request,env,staff,fetcher){
  if(env.AI_ENABLED!=='true'||env.AI_PROVIDER!=='openrouter'||!env.OPENROUTER_API_KEY||!env.OPENROUTER_MODEL)return json({error:'AI unavailable'},503);
  const cap=Number(env.AI_REQUEST_RESERVE_MICRO);
  if(!Number.isSafeInteger(cap)||cap<=0||cap>5000000)return json({error:'Budget configuration unavailable'},503);
@@ -107,11 +108,12 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  // Keep admission conservative across process loss: until the request
  // settles, its outcome is unconfirmed, even if dispatch never happens.
  const result=await env.DB.batch([
- env.DB.prepare("INSERT INTO ai_requests(id,staff_id,month,reserved_micro,status) SELECT ?,?,?,?,'uncertain' FROM ai_budget WHERE month=? AND spent+reserved+?<=limit_micro").bind(id,staff.id,month,cap,month,cap),
+ env.DB.prepare(`INSERT INTO ai_requests(id,staff_id,month,reserved_micro,status) SELECT ?,?,?,?,'uncertain' FROM ai_budget WHERE month=? AND spent+reserved+?<=limit_micro AND ${lifetimeBudgetCondition}`).bind(id,staff.id,month,cap,month,cap,cap),
  env.DB.prepare("UPDATE ai_budget SET reserved=reserved+? WHERE month=? AND EXISTS(SELECT 1 FROM ai_requests WHERE id=? AND status='uncertain')").bind(cap,month,id)
  ]);
  if(result[0].meta.changes!==1||result[1].meta.changes!==1)return json({error:'AI budget unavailable'},429);
- const meter=observeAdvisorSpend(fetcher),transport=meter.transport,reservation={id,month,cap};
+ const authorize=async()=>{if(!await photoAuthorized())return false;if(customerId===null)return scienceAuthorized();const latest=await customerContext(env.DB,staff,customerId);return !latest.error&&JSON.stringify(latest.profile)===JSON.stringify(customer.profile)&&await memoryAuthorized()&&await cloudAuthorized()&&await scienceAuthorized();};
+ const meter=observeAdvisorSpend(fetcher??guardedProviderTransport(env,{cap,authorize})),transport=meter.transport,reservation={id,month,cap};
  let settled=false;
  const settle=async(actual)=>{settled=await settleAdvisorSpend(env.DB,reservation,actual);return settled;};
  const releaseUnused=()=>settle(0);
@@ -125,7 +127,6 @@ export async function handleAdvisor(request,env,staff,fetcher=fetch){
  }
  }
  let embeddingCost=0;
- const authorize=async()=>{if(!await photoAuthorized())return false;if(customerId===null)return scienceAuthorized();const latest=await customerContext(env.DB,staff,customerId);return !latest.error&&JSON.stringify(latest.profile)===JSON.stringify(customer.profile)&&await memoryAuthorized()&&await cloudAuthorized()&&await scienceAuthorized();};
  if(!reselect&&env.AI_EMBEDDINGS_ENABLED==='true'&&(olderTurns.length||(memoryEnabled&&persistentMemory.candidateCount)||(env.AI_KNOWLEDGE_HYBRID_ENABLED==='true'&&(evidence.length||ingredients.records.length||generalKnowledge.length)))){
  const embeddingCap=Number(env.AI_EMBEDDING_RESERVE_MICRO);
  if(!Number.isSafeInteger(embeddingCap)||embeddingCap<=0||embeddingCap>=cap)throw Error('Invalid embedding allocation');

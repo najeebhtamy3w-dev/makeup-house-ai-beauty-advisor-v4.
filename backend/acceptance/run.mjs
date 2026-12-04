@@ -12,9 +12,11 @@ if(!token||! /^[A-Za-z0-9_-]{43,128}$/.test(token)){report.blocker='AUTHORIZED_M
 else{try{
  const runtime=await request('/v1/runtime/ai');
  const budget=await request('/v1/runtime/ai-budget');
- report.preflight={runtimeStatus:runtime.status,runtime:runtime.result,budgetStatus:budget.status,budget:budget.result};
+ const dispatch=await request('/v1/runtime/ai-request-budget');
+ report.preflight={runtimeStatus:runtime.status,runtime:runtime.result,budgetStatus:budget.status,budget:budget.result,dispatchStatus:dispatch.status,dispatch:dispatch.result};
  if(runtime.status!==200||runtime.result.configured!==true)report.blocker='REAL_AI_RUNTIME_NOT_READY';
  else if(budget.status!==200||budget.result.testBudgetEligible!==true||budget.result.provider?.limitMicro>1000000||budget.result.provider?.reset!==null||budget.result.provider?.includesByok!==true)report.blocker='VERIFIED_USD1_NON_RESETTING_BUDGET_REQUIRED';
+ else if(dispatch.status!==200||dispatch.result.paidCallAllowed!==true)report.blocker='PROVIDER_DISPATCH_NOT_VERIFIED';
  else if(execute){
   for(const scenario of acceptanceScenarios){
    // Curated memory cases need separately verified synthetic customer fixtures.

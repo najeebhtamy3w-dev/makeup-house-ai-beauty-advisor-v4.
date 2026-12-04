@@ -81,3 +81,35 @@ test('copies the exact request before asynchronous metadata reads',async()=>{
 test('manager request-budget inspection is wired, read-only and sanitized when blocked',async()=>{const {handleBudgetStatus}=await import('../src/budget-status.mjs');const url=new URL('https://test/v1/runtime/ai-request-budget'),r=new Request(url);assert.equal((await handleBudgetStatus(r,{}, {role:'employee'},url,()=>{assert.fail('forbidden metadata call');})).status,403);const response=await handleBudgetStatus(r,{}, {role:'manager'},url);assert.equal(response.status,200);const data=await response.json();assert.equal(data.paidCallAllowed,false);assert.equal(data.status,'BLOCKED');assert.equal(data.reason,'PROVIDER_CONFIGURATION_UNVERIFIED');assert.ok(!JSON.stringify(data).includes('runtime-test-secret'));});
 
 test('provider metadata HTTP status is diagnostic-only and never echoes error bodies or secrets',async()=>{const {handleBudgetStatus}=await import('../src/budget-status.mjs');const url=new URL('https://test/v1/runtime/ai-request-budget');const response=await handleBudgetStatus(new Request(url),{...env,AI_REQUEST_RESERVE_MICRO:'10000'},{role:'manager'},url,async()=>new Response('runtime-test-secret',{status:401}));const body=await response.json();assert.equal(body.paidCallAllowed,false);assert.equal(body.providerStatus,401);assert.equal(body.operation,'key_metadata');assert.ok(!JSON.stringify(body).includes('runtime-test-secret'));});
+
+test('actual generation transport checks the wire request and blocks every unverified paid route',async()=>{
+ const {guardedProviderTransport}=await import('../src/provider-dispatch.mjs');
+ const {generateRouter}=await import('../src/openrouter.mjs');
+ const f=fixture();
+ const transport=guardedProviderTransport(env,{cap:9216,authorize:async()=>true,fetcher:f.fetcher});
+ await assert.rejects(generateRouter(env,request,transport),/PLUGIN_SETTINGS_UNVERIFIED/);
+ assert.equal(f.calls.length,3);
+ const tooSmall=guardedProviderTransport(env,{cap:9215,authorize:async()=>true,fetcher:f.fetcher});
+ await assert.rejects(generateRouter(env,request,tooSmall),/WORST_CASE_EXCEEDS_BUDGET/);
+ assert.equal(f.calls.length,6);
+ await assert.rejects(generateRouter(env,{...request,imageInputs:['data:image/png;base64,YQ==']},transport),/IMAGE_PRICING_UNVERIFIED/);
+ for(const url of ['https://openrouter.ai/api/v1/embeddings','https://api.openai.com/v1/responses']){
+  await assert.rejects(transport(url,{method:'POST'}),/PROVIDER_MODALITY_PRICING_UNVERIFIED/);
+ }
+ assert.equal(f.calls.length,6);
+});
+
+test('outstanding reservations from a previous month constrain concurrent lifetime admission',async()=>{
+ const {lifetimeBudgetCondition}=await import('../src/provider-dispatch.mjs');
+ const {sqliteFixture}=await import('../test-support/sqlite.mjs');
+ const {sqlite}=sqliteFixture();
+ sqlite.exec(`INSERT INTO staff VALUES('lifetime','manager',1);
+ INSERT INTO ai_budget(month,limit_micro,reserved) VALUES('2025-12',1000000,600000);
+ INSERT INTO ai_budget(month,limit_micro) VALUES('2026-01',1000000);
+ INSERT INTO ai_requests(id,staff_id,month,reserved_micro,status) VALUES('old','lifetime','2025-12',600000,'uncertain');`);
+ const reserve=id=>sqlite.prepare(`INSERT INTO ai_requests(id,staff_id,month,reserved_micro,status)
+ SELECT ?,'lifetime','2026-01',300000,'reserved' WHERE ${lifetimeBudgetCondition}`).run(id,300000);
+ const results=await Promise.all(['first','second'].map(id=>Promise.resolve().then(()=>reserve(id))));
+ assert.equal(results.reduce((sum,row)=>sum+row.changes,0),1);
+ assert.equal(sqlite.prepare("SELECT status FROM ai_requests WHERE id='old'").get().status,'uncertain');
+});
