@@ -1,4 +1,4 @@
-import {guardedProviderTransport,lifetimeBudgetCondition} from './provider-dispatch.mjs';
+import {guardedProviderTransport,lifetimeBudgetCondition,ProviderDispatchBlocked} from './provider-dispatch.mjs';
 import {assessCosmeticContext} from './cosmetic-context-assessment.mjs';
 import {confirmedVisionIdentity,checkVisionGuard} from './vision-consultation.mjs';
 import {createAdvisorRoutinePreview,unfoldAdvisorDraft} from './advisor-routine-preview.mjs';
@@ -137,6 +137,7 @@ export async function handleAdvisor(request,env,staff,fetcher){
  if(typeof cost!=='number'||!Number.isFinite(cost)||cost<0||Math.ceil(cost*1000000)>embeddingCap-embeddingCost)throw Error('Embedding cost unverified');
  embeddingCost+=Math.ceil(cost*1000000);return embedded;
  };
+ try{
  if(memoryEnabled&&persistentMemory.candidateCount){
  const remembered=await retrieveCustomerMemory(env.DB,staff,customerId,input.question,{embed});
  if(remembered.error||remembered.fingerprint!==persistentMemory.fingerprint)throw Error('Customer memory changed');
@@ -151,6 +152,11 @@ export async function handleAdvisor(request,env,staff,fetcher){
  }
  if(env.AI_KNOWLEDGE_HYBRID_ENABLED==='true'&&generalKnowledge.length&&embeddingCost<embeddingCap){
  generalKnowledge=await discoverGeneralKnowledge(env.DB,redactContact(input.question),{model:env.OPENROUTER_EMBEDDING_MODEL,embed});
+ }
+ }catch(error){
+ if(!(error instanceof ProviderDispatchBlocked))throw error;
+ // Keep the already authorized lexical context. Authorization is checked again
+ // below; a blocked charge never permits dispatch with a stale snapshot.
  }
  context=buildContext();if(context.length>24000)throw Error('Context too large');
  }

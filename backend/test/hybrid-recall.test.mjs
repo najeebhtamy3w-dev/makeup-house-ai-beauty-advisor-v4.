@@ -93,3 +93,16 @@ test('real advisor context includes the older correction before generation (loca
   assert.deepEqual(context.recalledEarlierUserTurns,[user(original),user(correction)]);
  }finally{sqlite.close();}
 });
+
+test('blocked embedding dispatch retains lexical correction without concealing unknown cost',async()=>{
+ const {ProviderDispatchBlocked}=await import('../src/provider-dispatch.mjs');
+ const question='ما الذي يناسب بشرتي الحساسة للعطر؟';
+ const turns=[user('بشرتي حساسة للعطر'),user('تصحيح: بشرتي حساسة للعطر'),user('تابع')];
+ const options={recentCount:1};
+ const lexical=await hybridRecall(question,turns,options);
+ assert.ok(lexical.some(turn=>turn.body.includes('تصحيح')));
+ let attempted=0;
+ const embed=async()=>{attempted++;throw new ProviderDispatchBlocked('PROVIDER_MODALITY_PRICING_UNVERIFIED');};
+ assert.deepEqual(await hybridRecall(question,turns,{...options,embed}),lexical);
+ assert.equal(attempted,1);
+});

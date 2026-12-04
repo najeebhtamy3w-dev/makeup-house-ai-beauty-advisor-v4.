@@ -1,3 +1,4 @@
+import {ProviderDispatchBlocked} from './provider-dispatch.mjs';
 import {linkedCorrection,recallRelevantTurns} from './conversation-recall.mjs';
 import {isTopicReset} from './scientific.mjs';
 import {redactContact} from './privacy.mjs';
@@ -30,7 +31,12 @@ export async function hybridRecall(question,turns,{embed,recentCount=12,maxRecal
  }
  const candidates=[...chosen.values()].sort((a,b)=>Number(b.id)-Number(a.id));
  if(!candidates.length)return lexical;
- const result=await embed([redactContact(question).slice(0,2000),...candidates.map(t=>t.body)]);
+ let result;
+ try{result=await embed([redactContact(question).slice(0,2000),...candidates.map(t=>t.body)]);}
+ catch(error){
+  if(error instanceof ProviderDispatchBlocked)return lexical;
+  throw error; // Transport failure may already have incurred an unverified charge.
+ }
  if(!result||!Array.isArray(result.vectors)||result.vectors.length!==candidates.length+1)throw Error('Invalid recall embeddings');
  const semantic=rankVectors(result.vectors[0],candidates.map((t,i)=>({id:t.id,model:result.model,vector:result.vectors[i+1]})),{model:result.model,limit:maxRecall});
  const lexicalIds=lexical.map(t=>chosen.get(t.body)?.id).filter(Boolean);
