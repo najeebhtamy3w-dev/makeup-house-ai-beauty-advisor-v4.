@@ -1,0 +1,212 @@
+{
+  "sourceBaseline": "1cecc987b3a9cdf7da8da013b89a1181274f0a42",
+  "verifiedCodeCommit": "e7f0cb3e281d02f2771ba817cc3a7b07d96fbd5b",
+  "preview": "https://integration-unified-v4-remedi-makeup-house-ai-beauty-advisor-v4.najeeb-htamy3w.workers.dev",
+  "health": 200,
+  "managerLogin": 200,
+  "paidGPTRequests": 0,
+  "paidAIExpenseUSD": 0,
+  "acceptanceScenariosExecuted": 0,
+  "apkBuilt": false,
+  "productionModified": false,
+  "backendCI": {
+    "run": 47261110368,
+    "tests": 579,
+    "pass": 579,
+    "fail": 0,
+    "skipped": 0,
+    "cancelled": 0
+  },
+  "focusedLocal": {
+    "migrationAndStorage": 49,
+    "providerAndBudget": 25
+  },
+  "migrationEvidence": {
+    "status": 200,
+    "body": {
+      "passwordLogin": true,
+      "migration": {
+        "status": "PASS",
+        "reason": "ALREADY_APPLIED",
+        "writeAttempted": false,
+        "checkpointSaved": false,
+        "commit": "144136b15e21f9cefd5bfeb993adb1ae30a1449e"
+      },
+      "featureMigrations": {
+        "component": "preview-feature-migrations",
+        "status": "PASS",
+        "migrations": [
+          {
+            "migration": "0092_inventory_batches.sql",
+            "status": "PASS",
+            "writeAttempted": false,
+            "checkpointSaved": false,
+            "reason": "ALREADY_APPLIED"
+          },
+          {
+            "migration": "0093_routine_drafts.sql",
+            "status": "PASS",
+            "writeAttempted": false,
+            "checkpointSaved": false,
+            "reason": "ALREADY_APPLIED"
+          },
+          {
+            "migration": "0095_vision_proposals.sql",
+            "status": "PASS",
+            "writeAttempted": false,
+            "checkpointSaved": false,
+            "reason": "ALREADY_APPLIED"
+          },
+          {
+            "migration": "0096_customer_memory.sql",
+            "status": "PASS",
+            "writeAttempted": false,
+            "checkpointSaved": false,
+            "reason": "ALREADY_APPLIED"
+          },
+          {
+            "migration": "0098_ai_routines.sql",
+            "status": "PASS",
+            "writeAttempted": false,
+            "checkpointSaved": false,
+            "reason": "ALREADY_APPLIED"
+          },
+          {
+            "migration": "0100_scientific_epoch.sql",
+            "status": "PASS",
+            "writeAttempted": false,
+            "checkpointSaved": false,
+            "reason": "ALREADY_APPLIED"
+          },
+          {
+            "migration": "0101_vision_consultation_scope.sql",
+            "status": "PASS",
+            "writeAttempted": true,
+            "checkpointSaved": true,
+            "reason": "APPLIED_AND_VERIFIED"
+          }
+        ],
+        "writeAttempted": true,
+        "commit": "144136b15e21f9cefd5bfeb993adb1ae30a1449e"
+      },
+      "setupRequired": false,
+      "bootstrapAvailable": false
+    }
+  },
+  "budget": {
+    "status": 200,
+    "body": {
+      "requestReserveMicro": 20000,
+      "local": {
+        "month": "2026-12",
+        "limitMicro": 1000000,
+        "spentMicro": 0,
+        "reservedMicro": 0,
+        "remainingMicro": 1000000
+      },
+      "provider": {
+        "limitMicro": 1000000,
+        "remainingMicro": 1000000,
+        "usageMicro": 0,
+        "reset": null,
+        "includesByok": false
+      },
+      "providerLimitVerified": true,
+      "testBudgetEligible": false,
+      "limitation": "Eligibility checks configured caps only; it does not reserve provider funds or prove real AI quality. Shared-key concurrency, per-request worst-case bounds and BYOK require separate enforcement."
+    }
+  },
+  "dispatchGate": {
+    "status": 200,
+    "body": {
+      "status": "BLOCKED",
+      "paidCallAllowed": false,
+      "reason": "KEY_BUDGET_UNVERIFIED",
+      "providerStatus": null,
+      "operation": null,
+      "transportError": null,
+      "transportReason": null,
+      "limitation": "Read-only diagnostics; this response does not authorize or execute paid inference."
+    }
+  },
+  "r2": {
+    "environment": "unified Preview",
+    "customerDataUsed": false,
+    "paidAIRequests": 0,
+    "fixtureProductId": "49c61711-dba0-49e8-af88-fca34d5d8d68",
+    "fixtureImageDeleted": true,
+    "checks": [
+      {
+        "check": "create_synthetic_draft",
+        "status": 201,
+        "expected": 201,
+        "pass": true
+      },
+      {
+        "check": "upload_to_private_r2",
+        "status": 201,
+        "expected": 201,
+        "pass": true
+      },
+      {
+        "check": "authorized_image_read",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "check": "download_bytes_match",
+        "pass": true
+      },
+      {
+        "check": "anonymous_image_denied",
+        "status": 401,
+        "expected": 401,
+        "pass": true
+      },
+      {
+        "check": "duplicate_upload_reused",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      },
+      {
+        "check": "remove_only_created_synthetic_image",
+        "status": 204,
+        "expected": 204,
+        "pass": true
+      },
+      {
+        "check": "removed_image_not_found",
+        "status": 404,
+        "expected": 404,
+        "pass": true
+      },
+      {
+        "check": "synthetic_product_rejected_never_verified",
+        "status": 200,
+        "expected": 200,
+        "pass": true
+      }
+    ]
+  },
+  "providerUIObservation": {
+    "totalCreditsAvailableUSD": 19.82,
+    "dedicatedKeyLimitUSD": 1,
+    "limitReset": null,
+    "keyUsageUSD": 0,
+    "includeByokInLimit": false,
+    "configuredByokProvidersObserved": 0,
+    "providerRowsInspected": 77,
+    "responseHealingEnabled": false,
+    "paretoEnabled": false,
+    "webPreventOverrides": false,
+    "pdfPreventOverrides": false,
+    "changesToProviderSettings": false
+  },
+  "blockers": [
+    "KEY_BUDGET_UNVERIFIED: provider include_byok_in_limit=false. Its official PATCH API requires a management key not available to the agent.",
+    "PLUGIN_SETTINGS_UNVERIFIED remains enforced; no owner boolean or snapshot has been substituted for the required provider contract.",
+    "Actual endpoint pricing schema differs from old test fixtures; text-only price proof must be completed before dispatch. Images and embeddings remain blocked."
+  ]
+}
