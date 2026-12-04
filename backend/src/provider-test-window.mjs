@@ -23,6 +23,7 @@ export const testWindowRecord=providerTestWindow;
 
 // Fixed diagnostic codes only; never return raw provider/SQL/credential errors.
 export function scopedTestFailureCode(error){
- const codes={'Incomplete router response':'MODEL_OUTPUT_INCOMPLETE','Unverified agent cost':'AGENT_COST_UNVERIFIED','Agent stage limit':'AGENT_STAGE_LIMIT','Tool not authorized':'TOOL_NOT_AUTHORIZED','Invalid tool arguments':'TOOL_ARGUMENTS_INVALID','Unsafe tool result':'TOOL_RESULT_UNSAFE','Invalid query':'TOOL_QUERY_INVALID','Agent authorization denied':'AUTHORIZATION_CHANGED','Critical tool context exceeds safe bound':'CRITICAL_CONTEXT_TOO_LARGE'};
+ const codes={'REQUEST_INVALID':'WIRE_TRANSCRIPT_INVALID','REQUEST_UNSUPPORTED':'WIRE_REQUEST_UNSUPPORTED','MODEL_METADATA_UNVERIFIED':'MODEL_METADATA_UNVERIFIED','WORST_CASE_EXCEEDS_BUDGET':'WORST_CASE_EXCEEDS_BUDGET','Incomplete router response':'MODEL_OUTPUT_INCOMPLETE','Unverified agent cost':'AGENT_COST_UNVERIFIED','Agent stage limit':'AGENT_STAGE_LIMIT','Tool not authorized':'TOOL_NOT_AUTHORIZED','Invalid tool arguments':'TOOL_ARGUMENTS_INVALID','Unsafe tool result':'TOOL_RESULT_UNSAFE','Invalid query':'TOOL_QUERY_INVALID','Agent authorization denied':'AUTHORIZATION_CHANGED','Critical tool context exceeds safe bound':'CRITICAL_CONTEXT_TOO_LARGE'};
+ if(typeof error?.message==='string'&&/^D1_ERROR:/.test(error.message))return 'DATABASE_OPERATION_FAILED';
  return Object.hasOwn(codes,error?.message)?codes[error.message]:'INTERNAL_OPERATION_FAILED';
 }
