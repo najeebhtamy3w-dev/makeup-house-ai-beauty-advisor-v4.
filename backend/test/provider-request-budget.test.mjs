@@ -125,3 +125,9 @@ test('malformed runtime credential is identified without network dispatch or sec
 test('non-JSON successful provider response is diagnosed without copying its body',async()=>{
  await assert.rejects(()=>verifyProviderRequestBudget(env,request,{reservedMicro:100000,fetcher:async()=>new Response('<html>upstream-private-content</html>',{status:200})}),e=>e.code==='PROVIDER_METADATA_INVALID_RESPONSE'&&e.providerStatus===200&&e.operation==='key_metadata'&&!e.message.includes('upstream-private-content'));
 });
+
+test('transport diagnostics expose bounded categories only, never provider messages',async()=>{
+ for(const [message,reason] of [['Illegal invocation','ILLEGAL_INVOCATION'],['Header invalid secret-value','HEADER_REJECTED'],['AbortSignal.timeout is not a function','TIMEOUT_API_UNAVAILABLE'],['untrusted-upstream-secret',null]]){
+  await assert.rejects(()=>verifyProviderRequestBudget(env,request,{reservedMicro:100000,fetcher:async()=>{throw new TypeError(message);}}),e=>e.code==='PROVIDER_METADATA_UNAVAILABLE'&&e.transportError==='TypeError'&&e.transportReason===reason&&!JSON.stringify(e).includes(message));
+ }
+});
